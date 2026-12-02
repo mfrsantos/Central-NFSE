@@ -1,5 +1,5 @@
 // data.js - Operações de dados com Firebase
-import { getDatabase, ref, push, onValue, remove, update, get, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { getDatabase, ref, push, onValue, remove, update, get, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { firebaseConfig } from './config.js';
@@ -82,6 +82,30 @@ export const atualizarContratoAE = async (id, contrato) => {
         throw new Error('Erro ao atualizar contrato AE');
     }
     await registrarAuditoria('ATUALIZAR', id, `Contrato AE | pedido ${contrato.pedido} | ${contrato.fornecedor}`);
+};
+
+export const inicializarParcelasAE = async (id, contrato) => {
+    try {
+        const resultado = await runTransaction(ref(db, `contratosAE/${id}`), (atual) => {
+            if (!atual || atual.parcelas) return;
+            return { ...atual, ...contrato };
+        });
+        if (!resultado.committed) throw new Error('O contrato foi removido ou já possui parcelas. Atualize a página.');
+    } catch (error) {
+        console.error('Falha ao gerar parcelas AE:', error);
+        throw new Error('Não foi possível gerar as parcelas. Verifique se o contrato já possui parcelas e atualize a página.');
+    }
+    await registrarAuditoria('ATUALIZAR', id, `Parcelas geradas | pedido ${contrato.pedido}`);
+};
+
+export const atualizarParcelaAE = async (id, competencia, dados) => {
+    try {
+        await update(ref(db, `contratosAE/${id}/parcelas/${competencia}`), dados);
+    } catch (error) {
+        console.error('Falha ao atualizar parcela AE:', error);
+        throw new Error('Erro ao atualizar parcela AE');
+    }
+    await registrarAuditoria('ATUALIZAR', id, `Parcela AE ${competencia} | ${JSON.stringify(dados)}`);
 };
 
 export const removerContratoAE = async (id) => {

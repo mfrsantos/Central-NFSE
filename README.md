@@ -36,7 +36,13 @@ Sistema de controle de contas a pagar para a empresa Vaccinar, focado no departa
 As configurações estão em `config.js`. Para produção, considere mover para variáveis de ambiente.
 Ao publicar esta versão, publique também as regras atualizadas de `database.rules.json` para habilitar o acesso autorizado ao cadastro de contratos AE.
 
-No cadastro de contratos, informe o fornecedor, o pedido AE, a data de início e a duração em meses. O sistema calcula o fim previsto contando a data inicial como o primeiro dia de vigência. No lançamento manual, selecione o contrato para preencher o fornecedor e bloquear o número do pedido. A importação CSV não associa contratos AE automaticamente. O e-mail ao CSC identificará o campo como "Pedido AE" quando o contrato for selecionado no lançamento manual.
+No cadastro de contratos, informe o fornecedor, o pedido AE, início, duração e os dados mensais padrão. São criadas parcelas por competência (mês e ano), separadas das notas de serviço; o vencimento é informado manualmente em cada parcela. Meses anteriores ao mês do cadastro são **presumidos enviados**, identificados na tabela e podem ser revertidos para pendentes. Edite contratos antigos para informar os dados e gerar as parcelas; lançamentos manuais anteriores não são vinculados.
+
+Na tabela de parcelas, ajuste os dados, informe o vencimento e prepare o e-mail. Após enviá-lo pelo aplicativo de e-mail, use **Marcar enviada**. O total de parcelas restantes representa as não marcadas como enviadas e não comprova pagamento. A validade do contrato é um controle separado, calculado a partir da data de início e da duração. Pedido, fornecedor e vigência ficam bloqueados após a geração das parcelas; para uma nova vigência, cadastre outro contrato. A importação CSV não associa contratos AE automaticamente.
+
+As parcelas AE não fazem parte do fluxo de aprovação de valores altos nem dos totais das notas de serviço.
+
+Ao atualizar esta funcionalidade, publique primeiro as regras de `database.rules.json` no Realtime Database **central-notas-vaccinar-default-rtdb**. A exclusão de um contrato remove também suas parcelas, mas não altera lançamentos manuais antigos.
 
 ## Melhorias Implementadas
 

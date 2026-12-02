@@ -43,6 +43,32 @@ export const parseMoeda = (s) => {
     return parseFloat(limpo) || 0;
 };
 
+export const parseValorAE = (texto) => {
+    const valor = texto.trim();
+    if (!/^(?:\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)$/.test(valor)) return null;
+    const numero = /^\d{1,3}(?:\.\d{3})+$/.test(valor)
+        ? Number(valor.replace(/\./g, ''))
+        : parseMoeda(valor);
+    return numero > 0 && numero < 100000000 ? numero : null;
+};
+
+export const gerarParcelasAE = (inicio, meses, padrao, hoje) => {
+    const [ano, mes] = inicio.split('-').map(Number);
+    const parcelas = {};
+    for (let indice = 0; indice < meses; indice++) {
+        const data = new Date(ano, mes - 1 + indice, 1);
+        const competencia = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}`;
+        const anterior = competencia < hoje.slice(0, 7);
+        parcelas[competencia] = {
+            ...padrao,
+            vencimento: '',
+            status: anterior ? 'Enviado ao CSC' : 'Pendente',
+            statusAutomatico: anterior
+        };
+    }
+    return parcelas;
+};
+
 export const validarData = (dataStr) => {
     const regex = /^(\d{2})\/(\d{2})(?:\/(\d{4}))?$/;
     const match = regex.exec(dataStr);

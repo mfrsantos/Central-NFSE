@@ -103,10 +103,21 @@ select:focus { background: var(--surface-muted-strong); color: var(--text-main);
 .form-grid input:focus, .form-grid select:focus { background: var(--surface-muted-strong); color: var(--text-main); outline: none; border-color: var(--primary-blue); box-shadow: 0 0 0 3px rgba(229, 40, 32, 0.12); }
 .btn-acao-main { background: var(--primary-blue); color: #fff; border: none; font-weight: bold; cursor: pointer; border-radius: 4px; }
 .contratos-ajuda { color: var(--text-dim); margin: -8px 0 14px; font-size: 0.9rem; }
+.form-contrato { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; max-width: 1100px; }
+.form-contrato datalist { display: none; }
 .campo-contrato { display: grid; gap: 5px; color: var(--text-dim); font-size: 0.8rem; }
-.campo-contrato input { width: 100%; box-sizing: border-box; }
+.campo-contrato input, .campo-contrato select { width: 100%; min-width: 0; box-sizing: border-box; height: 40px; }
+.contrato-form-actions { display: flex; gap: 8px; align-items: center; }
+.contrato-form-actions button { min-height: 40px; padding: 0 14px; }
+#avisoEdicaoContratoAE:not([hidden]) { margin: 12px 0 0; }
 .contratos-scroll { margin-top: 16px; }
 .tabela-contratos { min-width: 760px; }
+.tabela-parcelas-ae { min-width: 1100px; }
+.tabela-parcelas-ae input, .tabela-parcelas-ae select { box-sizing: border-box; min-width: 80px; }
+.tabela-parcelas-ae .parcela-valor { width: 100px; }
+.tabela-parcelas-ae .parcela-vencimento { width: 105px; }
+.parcela-acoes { white-space: nowrap; }
+.parcela-acoes button { margin: 2px; }
 .contrato-expirado { color: var(--danger); font-weight: 700; }
 .contrato-vencendo { color: #b45309; font-weight: 700; }
 .btn-editar-contrato, .btn-excluir-contrato { border: 0; background: transparent; color: var(--primary-blue); cursor: pointer; padding: 5px; }
@@ -198,4 +209,5 @@ th.col-venc, td.col-venc { width: 90px; max-width: 90px; }
     .logo-login { width: 150px !important; }
     .filtros-topo { flex-wrap: wrap; }
     .cards-resumo { grid-template-columns: 1fr; }
+    .tabela-header-row { flex-wrap: wrap; }
 }

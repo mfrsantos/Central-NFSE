@@ -105,22 +105,54 @@
 
             <section class="manual-entry contratos-entry">
                 <h3><i class="fas fa-file-contract"></i> Contratos com pedido AE</h3>
-                <p class="contratos-ajuda">Cadastre o pedido único do contrato. A validade é calculada a partir da data de início e da duração.</p>
-                <div class="form-grid">
-                    <input type="text" id="cAEFornecedor" list="historicoFornecedores" placeholder="Fornecedor">
-                    <input type="text" id="cAECodFor" list="historicoCodFor" placeholder="Cód. fornecedor (opcional)">
-                    <input type="text" id="cAEPedido" placeholder="Nº do pedido AE">
+                <p class="contratos-ajuda">Cadastre o pedido e os dados padrão. Parcelas anteriores ao mês atual serão presumidas enviadas; revise seus status.</p>
+                <div class="form-grid form-contrato">
+                    <label class="campo-contrato">Fornecedor<input type="text" id="cAEFornecedor" list="historicoAEFornecedores" placeholder="Fornecedor"></label>
+                    <datalist id="historicoAEFornecedores"></datalist>
+                    <label class="campo-contrato">Cód. fornecedor<input type="text" id="cAECodFor" list="historicoAECodFor" placeholder="Opcional"></label>
+                    <datalist id="historicoAECodFor"></datalist>
+                    <label class="campo-contrato">Pedido AE<input type="text" id="cAEPedido" placeholder="Nº do pedido AE"></label>
                     <label class="campo-contrato">Início do contrato<input type="date" id="cAEInicio"></label>
                     <label class="campo-contrato">Duração (meses)<input type="number" id="cAEMeses" min="1" max="120" step="1" placeholder="Ex.: 12"></label>
-                    <button id="btnSalvarContratoAE" class="btn-acao-main">CADASTRAR AE</button>
-                    <button id="btnCancelarContratoAE" class="btn-acao-main btn-cancelar-contrato" type="button" style="display:none;">CANCELAR EDIÇÃO</button>
+                    <label class="campo-contrato">Filial<select id="cAELocal">
+                        <option value="MATRIZ">MATRIZ</option><option value="ARAGUAINA">ARAGUAINA</option>
+                        <option value="GOIANIRA">GOIANIRA</option><option value="BOM DESPACHO">BOM DESPACHO</option>
+                        <option value="TOLEDO">TOLEDO</option><option value="PINHAIS">PINHAIS</option>
+                        <option value="NOVA PONTE">NOVA PONTE</option>
+                    </select></label>
+                    <label class="campo-contrato">Centro de custo<input type="text" id="cAECC" list="historicoCC" placeholder="C/C"></label>
+                    <label class="campo-contrato">Valor mensal<input type="text" id="cAEValor" inputmode="decimal" placeholder="0,00"></label>
+                    <label class="campo-contrato">Pagamento<select id="cAEPagamento">
+                        <option value="BOLETO">BOLETO</option><option value="DEPOSITO">DEPÓSITO</option>
+                    </select></label>
+                    <div class="contrato-form-actions">
+                        <button id="btnSalvarContratoAE" class="btn-acao-main" type="button">CADASTRAR AE</button>
+                        <button id="btnCancelarContratoAE" class="btn-acao-main btn-cancelar-contrato" type="button" style="display:none;">CANCELAR</button>
+                    </div>
                 </div>
+                <p id="avisoEdicaoContratoAE" class="contratos-ajuda" hidden>Pedido, fornecedor e vigência ficam bloqueados após a geração. Alterações nos dados padrão não modificam parcelas existentes; para uma nova vigência, cadastre outro contrato.</p>
                 <div class="table-scroll contratos-scroll">
                     <table class="tabela-contratos">
                         <thead>
-                            <tr><th>Fornecedor</th><th>Cód.</th><th>Pedido AE</th><th>Início</th><th>Fim previsto</th><th>Tempo restante</th><th>Ações</th></tr>
+                            <tr><th>Fornecedor</th><th>Cód.</th><th>Pedido AE</th><th>Início</th><th>Fim previsto</th><th>Validade restante</th><th>Parcelas enviadas</th><th>Ações</th></tr>
                         </thead>
                         <tbody id="tabelaContratosAE"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="container-tabela">
+                <div class="tabela-header-row">
+                    <div>
+                        <h2 class="accent-blue"><i class="fas fa-calendar-alt"></i> Parcelas de contratos AE</h2>
+                        <p class="contratos-ajuda">Selecione o contrato, informe o vencimento de cada parcela e prepare o e-mail. Marque como enviada após o envio ao CSC.</p>
+                    </div>
+                    <select id="filtroContratoAE" aria-label="Filtrar parcelas por contrato AE"><option value="">Todos os contratos</option></select>
+                </div>
+                <div class="table-scroll">
+                    <table class="tabela-parcelas-ae">
+                        <thead><tr><th>Competência</th><th>Fornecedor</th><th>Pedido AE</th><th>Filial</th><th>C.C</th><th>Valor</th><th>Vencimento</th><th>Pagamento</th><th>Status</th><th>Ações</th></tr></thead>
+                        <tbody id="tabelaParcelasAE"></tbody>
                     </table>
                 </div>
             </section>
@@ -134,9 +166,6 @@
                         <option value="GOIANIRA">GOIANIRA</option><option value="BOM DESPACHO">BOM DESPACHO</option>
                         <option value="TOLEDO">TOLEDO</option><option value="PINHAIS">PINHAIS</option>
                         <option value="NOVA PONTE">NOVA PONTE</option>
-                    </select>
-                    <select id="mContratoAE" aria-label="Selecionar contrato com pedido AE">
-                        <option value="">Sem contrato AE</option>
                     </select>
                     <input type="text" id="mPedido" autocomplete="off" placeholder="Nº Pedido (PC ou AE)">
                     <input type="text" id="mCodFor" list="historicoCodFor" placeholder="Cód. Forn.">

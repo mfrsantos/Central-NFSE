@@ -1,12 +1,13 @@
 // ui.js - Funções de interface
-import { esc, fmtMoeda, REGRAS_SENHA, senhaValida, requisitosFaltantes, mostrarErro, mostrarSucesso, mostrarAviso, parseCSV, parseMoeda, validarValor, validarData } from './utils.js';
-import { carregarDados, carregarContratosAE, carregarEmails, salvarItem, atualizarItem, removerItem, obterItem, verificarPedidoExistente, salvarContratoAE, atualizarContratoAE, removerContratoAE } from './data.js';
+import { esc, fmtMoeda, REGRAS_SENHA, senhaValida, requisitosFaltantes, mostrarErro, mostrarSucesso, mostrarAviso, parseCSV, parseMoeda, parseValorAE, gerarParcelasAE, validarValor, validarData } from './utils.js';
+import { carregarDados, carregarContratosAE, carregarEmails, salvarItem, atualizarItem, removerItem, obterItem, verificarPedidoExistente, salvarContratoAE, atualizarContratoAE, inicializarParcelasAE, atualizarParcelaAE, removerContratoAE } from './data.js';
 import { listaMeses, deParaFilial } from './config.js';
 import { login, logout, registrar, redefinirSenha } from './auth.js';
 
 let dadosCarregados = {};
 let contratosAECarregados = {};
 let contratoAEEditando = null;
+const rascunhosParcelasAE = new Map();
 const THEME_STORAGE_KEY = 'erp_vaccinar_theme';
 const MANUAL_HISTORY_KEY = 'erp_vaccinar_manual_history';
 const MANUAL_HISTORY_LIMIT = 50;
@@ -41,7 +42,7 @@ const normalizarCodigoFornecedor = (valor) => {
     return codigo ? codigo[1] : '';
 };
 
-const obterRelacoesFornecedorCodigo = () => {
+const obterRelacoesFornecedorCodigo = (conservarNomesDistintos = false) => {
     const historico = obterHistoricoManual();
     const relacoes = (historico.fornecedorCodigos || [])
         .map((relacao) => ({
@@ -51,18 +52,19 @@ const obterRelacoesFornecedorCodigo = () => {
         }))
         .filter((relacao) => relacao.fornecedorNormalizado && relacao.codFor);
 
-    const nomesMaisCompletosPorCodigo = new Map();
+    const nomesPorCodigo = new Map();
     relacoes.forEach((relacao) => {
-        const nomes = nomesMaisCompletosPorCodigo.get(relacao.codFor) || [];
+        const nomes = nomesPorCodigo.get(relacao.codFor) || [];
         const maiorNome = nomes.length ? Math.max(...nomes.map((nome) => nome.length)) : 0;
-        if (relacao.fornecedor.length > maiorNome) {
-            nomesMaisCompletosPorCodigo.set(relacao.codFor, [relacao.fornecedor]);
-        } else if (relacao.fornecedor.length === maiorNome && !nomes.some((nome) => normalizarTexto(nome) === relacao.fornecedorNormalizado)) {
-            nomesMaisCompletosPorCodigo.set(relacao.codFor, [...nomes, relacao.fornecedor]);
+        if (!conservarNomesDistintos && relacao.fornecedor.length > maiorNome) {
+            nomesPorCodigo.set(relacao.codFor, [relacao.fornecedor]);
+        } else if ((conservarNomesDistintos || relacao.fornecedor.length === maiorNome)
+            && !nomes.some((nome) => normalizarTexto(nome) === relacao.fornecedorNormalizado)) {
+            nomesPorCodigo.set(relacao.codFor, [...nomes, relacao.fornecedor]);
         }
     });
 
-    return [...nomesMaisCompletosPorCodigo.entries()].flatMap(([codFor, fornecedores]) =>
+    return [...nomesPorCodigo.entries()].flatMap(([codFor, fornecedores]) =>
         fornecedores.map((fornecedor) => ({
             fornecedor,
             fornecedorNormalizado: normalizarTexto(fornecedor),
@@ -106,36 +108,39 @@ const atualizarSugestoesHistorico = () => {
 
     atualizarCodigosDoFornecedor(document.getElementById('mFornecedor')?.value || '');
     atualizarFornecedoresDoCodigo(document.getElementById('mCodFor')?.value || '');
+    atualizarCodigosDoFornecedor(document.getElementById('cAEFornecedor')?.value || '', 'cAECodFor', 'historicoAECodFor', true);
+    atualizarFornecedoresDoCodigo(document.getElementById('cAECodFor')?.value || '', 'cAEFornecedor', 'historicoAEFornecedores', true);
 };
 
-const atualizarCodigosDoFornecedor = (nomeFornecedor) => {
-    const inputCodigo = document.getElementById('mCodFor');
-    const listaCodigos = document.getElementById('historicoCodFor');
-    if (!inputCodigo || !listaCodigos) return;
+const atualizarCodigosDoFornecedor = (nomeFornecedor, codigoId = 'mCodFor', listaId = 'historicoCodFor', preservarEntrada = false) => {
+    const inputCodigo = document.getElementById(codigoId);
+    const listaCodigos = document.getElementById(listaId);
+    if (!inputCodigo || !listaCodigos || inputCodigo.disabled) return;
 
     const fornecedorNormalizado = normalizarTexto(nomeFornecedor);
-    const relacoes = obterRelacoesFornecedorCodigo();
+    const relacoes = obterRelacoesFornecedorCodigo(preservarEntrada);
     const relacoesCorrespondentes = relacoes
         .filter((relacao) => !fornecedorNormalizado || relacao.fornecedorNormalizado.startsWith(fornecedorNormalizado))
         .filter((relacao, indice, lista) => lista.findIndex((item) => item.codFor === relacao.codFor) === indice);
     const codigos = relacoesCorrespondentes.map((relacao) => relacao.codFor);
     preencherListaCodigos(listaCodigos, relacoesCorrespondentes);
 
-    if (codigos.length === 1) {
+    if (fornecedorNormalizado && codigos.length === 1 && (!preservarEntrada || !inputCodigo.value || inputCodigo.value === inputCodigo.dataset.preenchidoAutomaticamente)) {
         inputCodigo.value = codigos[0];
-    } else if (codigos.length > 1 && !codigos.includes(normalizarCodigoFornecedor(inputCodigo.value))) {
+        if (preservarEntrada) inputCodigo.dataset.preenchidoAutomaticamente = codigos[0];
+    } else if (!preservarEntrada && codigos.length > 1 && !codigos.includes(normalizarCodigoFornecedor(inputCodigo.value))) {
         inputCodigo.value = '';
     }
 };
 
-const atualizarFornecedoresDoCodigo = (codigoFornecedor) => {
-    const inputFornecedor = document.getElementById('mFornecedor');
-    const listaFornecedores = document.getElementById('historicoFornecedores');
-    if (!inputFornecedor || !listaFornecedores) return;
+const atualizarFornecedoresDoCodigo = (codigoFornecedor, fornecedorId = 'mFornecedor', listaId = 'historicoFornecedores', preservarEntrada = false) => {
+    const inputFornecedor = document.getElementById(fornecedorId);
+    const listaFornecedores = document.getElementById(listaId);
+    if (!inputFornecedor || !listaFornecedores || inputFornecedor.disabled) return;
 
     const codigoNormalizado = normalizarCodigoFornecedor(codigoFornecedor)
         || String(codigoFornecedor || '').trim();
-    const relacoes = obterRelacoesFornecedorCodigo();
+    const relacoes = obterRelacoesFornecedorCodigo(preservarEntrada);
     const fornecedores = relacoes
         .filter((relacao) => !codigoNormalizado || relacao.codFor.startsWith(codigoNormalizado))
         .map((relacao) => relacao.fornecedor);
@@ -144,9 +149,10 @@ const atualizarFornecedoresDoCodigo = (codigoFornecedor) => {
     if (!/^\d{6}$/.test(codigoNormalizado)) return;
 
     const fornecedoresNormalizados = [...new Set(fornecedores.map(normalizarTexto))];
-    if (fornecedoresNormalizados.length === 1) {
+    if (fornecedoresNormalizados.length === 1 && (!preservarEntrada || !inputFornecedor.value || inputFornecedor.value === inputFornecedor.dataset.preenchidoAutomaticamente)) {
         inputFornecedor.value = fornecedores.find((fornecedor) => normalizarTexto(fornecedor) === fornecedoresNormalizados[0]);
-    } else if (fornecedoresNormalizados.length > 1 && !fornecedoresNormalizados.includes(normalizarTexto(inputFornecedor.value))) {
+        if (preservarEntrada) inputFornecedor.dataset.preenchidoAutomaticamente = inputFornecedor.value;
+    } else if (!preservarEntrada && fornecedoresNormalizados.length > 1 && !fornecedoresNormalizados.includes(normalizarTexto(inputFornecedor.value))) {
         inputFornecedor.value = '';
     }
 };
@@ -276,7 +282,25 @@ export const initUI = () => {
     document.getElementById('btnSalvarManual').addEventListener('click', handleSalvarManual);
     document.getElementById('btnSalvarContratoAE').addEventListener('click', handleSalvarContratoAE);
     document.getElementById('btnCancelarContratoAE').addEventListener('click', limparFormularioContratoAE);
-    document.getElementById('mContratoAE').addEventListener('change', preencherPedidoContratoAE);
+    document.getElementById('filtroContratoAE').addEventListener('change', renderizarParcelasAE);
+    document.getElementById('cAEFornecedor').addEventListener('input', (event) => {
+        delete event.target.dataset.preenchidoAutomaticamente;
+        const codigo = document.getElementById('cAECodFor');
+        if (codigo.value === codigo.dataset.preenchidoAutomaticamente) codigo.value = '';
+        delete codigo.dataset.preenchidoAutomaticamente;
+        atualizarCodigosDoFornecedor(event.target.value, 'cAECodFor', 'historicoAECodFor', true);
+    });
+    document.getElementById('cAECodFor').addEventListener('input', (event) => {
+        const codigo = normalizarCodigoFornecedor(event.target.value);
+        delete event.target.dataset.preenchidoAutomaticamente;
+        const fornecedor = document.getElementById('cAEFornecedor');
+        if (fornecedor.value === fornecedor.dataset.preenchidoAutomaticamente) fornecedor.value = '';
+        delete fornecedor.dataset.preenchidoAutomaticamente;
+        if (codigo) event.target.value = codigo;
+        atualizarFornecedoresDoCodigo(codigo || event.target.value, 'cAEFornecedor', 'historicoAEFornecedores', true);
+    });
+    atualizarCodigosDoFornecedor('', 'cAECodFor', 'historicoAECodFor');
+    atualizarFornecedoresDoCodigo('', 'cAEFornecedor', 'historicoAEFornecedores');
     document.getElementById('mFornecedor').addEventListener('input', (event) => {
         if (!event.target.value.trim()) {
             document.getElementById('mCodFor').value = '';
@@ -329,8 +353,9 @@ export const onLogout = () => {
     cancelarContratosAE = null;
     dadosCarregados = {};
     contratosAECarregados = {};
-    preencherSelectContratosAE();
+    rascunhosParcelasAE.clear();
     renderizarContratosAE();
+    limparFormularioContratoAE();
     document.getElementById('loginEmail').value = '';
     document.getElementById('loginPass').value = '';
     document.getElementById('loginOverlay').style.display = 'flex';
@@ -422,21 +447,18 @@ const handleLogout = async () => {
 };
 
 const handleSalvarManual = async () => {
-    const contratoAEId = document.getElementById('mContratoAE').value;
-    const contratoAE = contratoAEId ? contratosAECarregados[contratoAEId] : null;
     const item = {
         tipo: document.getElementById('mTipo').value,
         local: document.getElementById('mLocal').value,
-        pedido: contratoAE ? contratoAE.pedido : document.getElementById('mPedido').value.trim(),
-        codFor: contratoAE ? contratoAE.codFor : normalizarCodigoFornecedor(document.getElementById('mCodFor').value),
-        fornecedor: (contratoAE ? contratoAE.fornecedor : document.getElementById('mFornecedor').value).toUpperCase(),
+        pedido: document.getElementById('mPedido').value.trim(),
+        codFor: normalizarCodigoFornecedor(document.getElementById('mCodFor').value),
+        fornecedor: document.getElementById('mFornecedor').value.toUpperCase(),
         cc: document.getElementById('mCC').value,
         valor: parseMoeda(document.getElementById('mValor').value),
         vencimento: document.getElementById('mVenc').value,
         pagamento: document.getElementById('mPagamento').value,
         status: "Pendente",
-        mes: document.getElementById('mesFiltro').value,
-        ...(contratoAE ? { contratoAEId } : {})
+        mes: document.getElementById('mesFiltro').value
     };
 
     // Validação básica
@@ -463,8 +485,6 @@ const handleSalvarManual = async () => {
         mostrarSucesso('Item salvo com sucesso');
         // Limpar campos
         ["mPedido", "mCodFor", "mFornecedor", "mCC", "mValor", "mVenc"].forEach(id => document.getElementById(id).value = "");
-        document.getElementById('mContratoAE').value = '';
-        document.getElementById('mPedido').readOnly = false;
     } catch (error) {
         mostrarErro(error.message);
     }
@@ -508,38 +528,19 @@ const contratosAEOrdenados = () => Object.entries(contratosAECarregados)
     .map(([id, contrato]) => ({ id, ...contrato }))
     .sort((a, b) => a.fim.localeCompare(b.fim) || a.fornecedor.localeCompare(b.fornecedor));
 
-const preencherSelectContratosAE = () => {
-    const select = document.getElementById('mContratoAE');
-    if (!select) return;
-    const selecionado = select.value;
-    select.replaceChildren(new Option('Sem contrato AE', ''));
-    contratosAEOrdenados().filter((contrato) => obterSituacaoContratoAE(contrato.inicio, contrato.fim).ativo).forEach((contrato) => {
-        const option = new Option(`${contrato.fornecedor} — AE ${contrato.pedido} (até ${formatarDataContrato(contrato.fim)})`, contrato.id);
-        select.appendChild(option);
-    });
-    if ([...select.options].some((option) => option.value === selecionado)) select.value = selecionado;
-};
-
-const preencherPedidoContratoAE = () => {
-    const id = document.getElementById('mContratoAE').value;
-    const contrato = id ? contratosAECarregados[id] : null;
-    const pedido = document.getElementById('mPedido');
-    pedido.readOnly = Boolean(contrato);
-    if (contrato) {
-        pedido.value = contrato.pedido;
-        document.getElementById('mCodFor').value = contrato.codFor || '';
-        document.getElementById('mFornecedor').value = contrato.fornecedor;
-    } else {
-        pedido.value = '';
-    }
-};
-
 const limparFormularioContratoAE = () => {
     contratoAEEditando = null;
-    ['cAEFornecedor', 'cAECodFor', 'cAEPedido', 'cAEMeses'].forEach((id) => {
+    ['cAEFornecedor', 'cAECodFor'].forEach((id) => delete document.getElementById(id).dataset.preenchidoAutomaticamente);
+    ['cAEFornecedor', 'cAECodFor', 'cAEPedido', 'cAEMeses', 'cAECC', 'cAEValor'].forEach((id) => {
         document.getElementById(id).value = '';
     });
+    document.getElementById('cAELocal').value = 'MATRIZ';
+    document.getElementById('cAEPagamento').value = 'BOLETO';
     document.getElementById('cAEInicio').value = obterDataLocalISO();
+    document.getElementById('cAEInicio').disabled = false;
+    document.getElementById('cAEMeses').disabled = false;
+    ['cAEFornecedor', 'cAECodFor', 'cAEPedido'].forEach((id) => document.getElementById(id).disabled = false);
+    document.getElementById('avisoEdicaoContratoAE').hidden = true;
     document.getElementById('btnSalvarContratoAE').textContent = 'CADASTRAR AE';
     document.getElementById('btnCancelarContratoAE').style.display = 'none';
 };
@@ -550,6 +551,8 @@ const handleSalvarContratoAE = async () => {
     const pedido = document.getElementById('cAEPedido').value.trim();
     const inicio = document.getElementById('cAEInicio').value;
     const meses = Number(document.getElementById('cAEMeses').value);
+    const cc = document.getElementById('cAECC').value.trim();
+    const valorTexto = document.getElementById('cAEValor').value;
     if (!fornecedor || !pedido || !inicio || !Number.isInteger(meses) || meses < 1 || meses > 120) {
         mostrarErro('Informe fornecedor, pedido AE, data de início e duração de 1 a 120 meses.');
         return;
@@ -558,19 +561,50 @@ const handleSalvarContratoAE = async () => {
         mostrarErro('O código do fornecedor deve ter exatamente 6 números.');
         return;
     }
+    const valor = parseValorAE(valorTexto);
+    if (!cc || cc.length > 60 || valor === null) {
+        mostrarErro('Informe o centro de custo e um valor mensal válido maior que zero.');
+        return;
+    }
 
-    const contrato = { fornecedor, codFor, pedido, inicio, meses, fim: calcularFimContratoAE(inicio, meses) };
+    const padrao = {
+        local: document.getElementById('cAELocal').value,
+        cc,
+        valor,
+        pagamento: document.getElementById('cAEPagamento').value
+    };
+    const contrato = { fornecedor, codFor, pedido, inicio, meses, fim: calcularFimContratoAE(inicio, meses), padrao };
+    const anterior = contratoAEEditando ? contratosAECarregados[contratoAEEditando] : null;
+    if (contratoAEEditando && !anterior) {
+        mostrarErro('O contrato não está mais disponível. Atualize a página.');
+        return;
+    }
+    const botaoSalvar = document.getElementById('btnSalvarContratoAE');
+    botaoSalvar.disabled = true;
     try {
-        if (contratoAEEditando) {
+        if (anterior && anterior.parcelas) {
+            if (inicio !== anterior.inicio || meses !== anterior.meses || pedido !== anterior.pedido
+                || fornecedor !== anterior.fornecedor || codFor !== anterior.codFor) {
+                mostrarErro('Não é possível alterar o pedido, fornecedor ou vigência de um contrato com parcelas.');
+                return;
+            }
             await atualizarContratoAE(contratoAEEditando, contrato);
             mostrarSucesso('Contrato AE atualizado.');
+        } else if (anterior) {
+            contrato.parcelas = gerarParcelasAE(inicio, meses, padrao, obterDataLocalISO());
+            await inicializarParcelasAE(contratoAEEditando, contrato);
+            mostrarSucesso('Contrato atualizado e parcelas geradas.');
         } else {
+            contrato.parcelas = gerarParcelasAE(inicio, meses, padrao, obterDataLocalISO());
             await salvarContratoAE(contrato);
-            mostrarSucesso('Contrato AE cadastrado.');
+            mostrarSucesso('Contrato AE e parcelas cadastrados.');
         }
+        salvarNoHistoricoManual({ fornecedor, codFor, cc });
         limparFormularioContratoAE();
     } catch (error) {
         mostrarErro(error.message);
+    } finally {
+        botaoSalvar.disabled = false;
     }
 };
 
@@ -578,18 +612,27 @@ const editarContratoAE = (id) => {
     const contrato = contratosAECarregados[id];
     if (!contrato) return;
     contratoAEEditando = id;
+    ['cAEFornecedor', 'cAECodFor'].forEach((campo) => delete document.getElementById(campo).dataset.preenchidoAutomaticamente);
     document.getElementById('cAEFornecedor').value = contrato.fornecedor;
     document.getElementById('cAECodFor').value = contrato.codFor || '';
     document.getElementById('cAEPedido').value = contrato.pedido;
     document.getElementById('cAEInicio').value = contrato.inicio;
     document.getElementById('cAEMeses').value = contrato.meses;
+    document.getElementById('cAELocal').value = contrato.padrao?.local || 'MATRIZ';
+    document.getElementById('cAECC').value = contrato.padrao?.cc || '';
+    document.getElementById('cAEValor').value = contrato.padrao ? fmtMoeda(contrato.padrao.valor) : '';
+    document.getElementById('cAEPagamento').value = contrato.padrao?.pagamento || 'BOLETO';
+    document.getElementById('cAEInicio').disabled = Boolean(contrato.parcelas);
+    document.getElementById('cAEMeses').disabled = Boolean(contrato.parcelas);
+    ['cAEFornecedor', 'cAECodFor', 'cAEPedido'].forEach((campo) => document.getElementById(campo).disabled = Boolean(contrato.parcelas));
+    document.getElementById('avisoEdicaoContratoAE').hidden = !contrato.parcelas;
     document.getElementById('btnSalvarContratoAE').textContent = 'ATUALIZAR AE';
     document.getElementById('btnCancelarContratoAE').style.display = 'inline-block';
     document.getElementById('cAEFornecedor').focus();
 };
 
 const excluirContratoAE = (id) => {
-    abrirConfirmacao('EXCLUIR CONTRATO AE', 'Deseja realmente excluir este contrato? Lançamentos já cadastrados não serão alterados.', async () => {
+    abrirConfirmacao('EXCLUIR CONTRATO AE', 'Deseja realmente excluir este contrato e todas as suas parcelas? Lançamentos antigos na lista de notas não serão alterados.', async () => {
         try {
             await removerContratoAE(id);
             mostrarSucesso('Contrato AE removido.');
@@ -606,6 +649,8 @@ const renderizarContratosAE = () => {
     tabela.replaceChildren();
     contratos.forEach((contrato) => {
         const situacao = obterSituacaoContratoAE(contrato.inicio, contrato.fim);
+        const parcelas = Object.values(contrato.parcelas || {});
+        const enviados = parcelas.filter((parcela) => parcela.status === 'Enviado ao CSC').length;
         const linha = document.createElement('tr');
         linha.innerHTML = `
             <td>${esc(contrato.fornecedor)}</td>
@@ -614,6 +659,7 @@ const renderizarContratosAE = () => {
             <td>${formatarDataContrato(contrato.inicio)}</td>
             <td>${formatarDataContrato(contrato.fim)}</td>
             <td class="${situacao.classe}">${situacao.texto}</td>
+            <td>${parcelas.length ? `${enviados} de ${parcelas.length} (${parcelas.length - enviados} restantes)` : 'Edite para gerar parcelas'}</td>
             <td>
                 <button class="btn-editar-contrato" type="button" aria-label="Editar contrato AE"><i class="fas fa-edit"></i></button>
                 <button class="btn-excluir-contrato" type="button" aria-label="Excluir contrato AE"><i class="fas fa-trash"></i></button>
@@ -622,11 +668,155 @@ const renderizarContratosAE = () => {
         linha.querySelector('.btn-excluir-contrato').addEventListener('click', () => excluirContratoAE(contrato.id));
         tabela.appendChild(linha);
     });
-    preencherSelectContratosAE();
+    const filtro = document.getElementById('filtroContratoAE');
+    const selecionado = filtro.value;
+    filtro.replaceChildren(new Option('Todos os contratos', ''));
+    contratos.forEach((contrato) => filtro.appendChild(new Option(`${contrato.fornecedor} — AE ${contrato.pedido}`, contrato.id)));
+    if ([...filtro.options].some((option) => option.value === selecionado)) filtro.value = selecionado;
+    renderizarParcelasAE();
+};
+
+const dadosParcelaNaLinha = (linha) => {
+    const valor = linha.querySelector('.parcela-valor').value;
+    const valorNumerico = parseValorAE(valor);
+    const vencimento = linha.querySelector('.parcela-vencimento').value;
+    const cc = linha.querySelector('.parcela-cc').value.trim();
+    if (!cc || cc.length > 60 || valorNumerico === null) {
+        mostrarErro('Informe o centro de custo e um valor válido maior que zero para a parcela.');
+        return null;
+    }
+    return {
+        local: linha.querySelector('.parcela-local').value,
+        cc,
+        valor: valorNumerico,
+        vencimento,
+        pagamento: linha.querySelector('.parcela-pagamento').value
+    };
+};
+
+const renderizarParcelasAE = () => {
+    const tabela = document.getElementById('tabelaParcelasAE');
+    const filtro = document.getElementById('filtroContratoAE');
+    if (!tabela || !filtro) return;
+    tabela.replaceChildren();
+    contratosAEOrdenados().filter((contrato) => !filtro.value || contrato.id === filtro.value).forEach((contrato) => {
+        Object.entries(contrato.parcelas || {}).sort(([a], [b]) => a.localeCompare(b)).forEach(([competencia, parcela]) => {
+            const enviada = parcela.status === 'Enviado ao CSC';
+            const chaveRascunho = `${contrato.id}/${competencia}`;
+            const rascunho = rascunhosParcelasAE.get(chaveRascunho);
+            const linha = document.createElement('tr');
+            const locais = ['MATRIZ', 'ARAGUAINA', 'GOIANIRA', 'BOM DESPACHO', 'TOLEDO', 'PINHAIS', 'NOVA PONTE'];
+            linha.innerHTML = `
+                <td>${esc(competencia.slice(5))}/${esc(competencia.slice(0, 4))}</td>
+                <td>${esc(contrato.fornecedor)}</td>
+                <td>${esc(contrato.pedido)}</td>
+                <td><select class="input-tabela parcela-local" aria-label="Filial">${locais.map((local) => `<option value="${local}" ${local === parcela.local ? 'selected' : ''}>${local}</option>`).join('')}</select></td>
+                <td><input class="input-tabela parcela-cc" aria-label="Centro de custo" value="${esc(parcela.cc)}"></td>
+                <td><input class="input-tabela parcela-valor" aria-label="Valor da parcela" value="${fmtMoeda(parcela.valor)}"></td>
+                <td><input type="date" class="input-tabela parcela-vencimento" aria-label="Vencimento da parcela" value="${esc(parcela.vencimento)}"></td>
+                <td><select class="input-tabela parcela-pagamento" aria-label="Forma de pagamento"><option value="BOLETO" ${parcela.pagamento === 'BOLETO' ? 'selected' : ''}>Boleto</option><option value="DEPOSITO" ${parcela.pagamento === 'DEPOSITO' ? 'selected' : ''}>Depósito</option></select></td>
+                <td><span class="status-badge ${enviada ? 'status-enviado' : 'status-pendente'}">${esc(parcela.status)}${parcela.statusAutomatico ? ' (presumido)' : ''}</span></td>
+                <td class="parcela-acoes">
+                    <button class="btn-acao salvar-parcela" type="button" title="Salvar dados da parcela">Salvar</button>
+                    <button class="btn-acao enviar-parcela" type="button" title="Preparar envio ao CSC"><i class="fas fa-paper-plane"></i></button>
+                    <button class="btn-editar-contrato status-parcela" type="button">${enviada ? 'Marcar pendente' : 'Marcar enviada'}</button>
+                </td>`;
+
+            if (rascunho) {
+                linha.querySelector('.parcela-local').value = rascunho.local;
+                linha.querySelector('.parcela-cc').value = rascunho.cc;
+                linha.querySelector('.parcela-valor').value = rascunho.valor;
+                linha.querySelector('.parcela-vencimento').value = rascunho.vencimento;
+                linha.querySelector('.parcela-pagamento').value = rascunho.pagamento;
+            }
+            const guardarRascunho = () => {
+                rascunhosParcelasAE.set(chaveRascunho, {
+                    local: linha.querySelector('.parcela-local').value,
+                    cc: linha.querySelector('.parcela-cc').value,
+                    valor: linha.querySelector('.parcela-valor').value,
+                    vencimento: linha.querySelector('.parcela-vencimento').value,
+                    pagamento: linha.querySelector('.parcela-pagamento').value
+                });
+            };
+            linha.querySelectorAll('input, select').forEach((campo) => {
+                campo.addEventListener('input', guardarRascunho);
+                campo.addEventListener('change', guardarRascunho);
+            });
+            const salvarDados = async () => {
+                const dados = dadosParcelaNaLinha(linha);
+                if (!dados) return null;
+                const rascunhoSalvo = rascunhosParcelasAE.get(chaveRascunho);
+                await atualizarParcelaAE(contrato.id, competencia, dados);
+                if (rascunhosParcelasAE.get(chaveRascunho) === rascunhoSalvo) rascunhosParcelasAE.delete(chaveRascunho);
+                renderizarParcelasAE();
+                return dados;
+            };
+            linha.querySelector('.salvar-parcela').addEventListener('click', async () => {
+                try {
+                    if (await salvarDados()) mostrarSucesso('Parcela atualizada.');
+                } catch (error) {
+                    mostrarErro(error.message);
+                }
+            });
+            linha.querySelector('.enviar-parcela').addEventListener('click', async () => {
+                const dados = dadosParcelaNaLinha(linha);
+                if (!dados) return;
+                if (!dados.vencimento) {
+                    mostrarErro('Informe o vencimento antes de preparar o envio.');
+                    return;
+                }
+                if (!emails.servicos) {
+                    mostrarErro('Destinatários de e-mail não configurados.');
+                    return;
+                }
+                try {
+                    const rascunhoSalvo = rascunhosParcelasAE.get(chaveRascunho);
+                    await atualizarParcelaAE(contrato.id, competencia, dados);
+                    if (rascunhosParcelasAE.get(chaveRascunho) === rascunhoSalvo) rascunhosParcelasAE.delete(chaveRascunho);
+                    renderizarParcelasAE();
+                    const item = { ...contrato, ...dados, contratoAEId: contrato.id, vencimento: formatarDataContrato(dados.vencimento) };
+                    const corpo = `${gerarTextoEmail(item)}\n\nCompetência: ${competencia.slice(5)}/${competencia.slice(0, 4)}.`;
+                    const assunto = `Enc. ${item.local} - Pedido AE: ${item.pedido} - Fornecedor: ${item.codFor || ''} - ${item.fornecedor} - Valor: R$ ${fmtMoeda(item.valor)} - C/C: ${item.cc} - Venc.: ${item.vencimento}`;
+                    abrirModal('Preparar envio de parcela AE', `${corpo}\n\nApós enviar o e-mail, marque a parcela como enviada.`, [
+                        { txt: 'ABRIR E-MAIL', cl: 'btn-primary-modal', fn: () => {
+                            window.location.href = `mailto:${emails.servicos}?cc=${emails.ccServicos || ''}&subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpo)}`;
+                            fecharModal();
+                        }}
+                    ]);
+                } catch (error) {
+                    mostrarErro(error.message);
+                }
+            });
+            linha.querySelector('.status-parcela').addEventListener('click', async () => {
+                try {
+                    const dados = enviada ? null : dadosParcelaNaLinha(linha);
+                    if (!enviada && (!dados || !dados.vencimento)) {
+                        if (dados) mostrarErro('Informe o vencimento antes de marcar a parcela como enviada.');
+                        return;
+                    }
+                    const rascunhoSalvo = rascunhosParcelasAE.get(chaveRascunho);
+                    await atualizarParcelaAE(contrato.id, competencia, {
+                        ...dados,
+                        status: enviada ? 'Pendente' : 'Enviado ao CSC',
+                        statusAutomatico: false
+                    });
+                    if (!enviada) {
+                        if (rascunhosParcelasAE.get(chaveRascunho) === rascunhoSalvo) rascunhosParcelasAE.delete(chaveRascunho);
+                        renderizarParcelasAE();
+                    }
+                    mostrarSucesso(enviada ? 'Parcela marcada como pendente.' : 'Parcela marcada como enviada ao CSC.');
+                } catch (error) {
+                    mostrarErro(error.message);
+                }
+            });
+            tabela.appendChild(linha);
+        });
+    });
 };
 
 export const setContratosAE = (contratos) => {
     contratosAECarregados = contratos;
+    importarRelacoesDosDados(contratos);
     renderizarContratosAE();
 };
 
