@@ -187,36 +187,40 @@
 
             <div class="container-tabela">
                 <div class="tabela-header-row">
-                    <h2 class="accent-blue"><i class="fas fa-tools"></i> Notas de Serviço</h2>
+                    <h2 class="accent-blue"><i class="fas fa-file-invoice"></i> Lançamentos</h2>
                     <div class="header-actions">
                         <button id="btnAprovacao" class="btn-aprovacao"><i class="fas fa-user-check"></i> Enviar p/ Aprovação (> 10k)</button>
                         <input type="text" id="inputBusca" placeholder="Pesquisar..." aria-label="Buscar por pedido, fornecedor ou código">
                     </div>
                 </div>
-                <div class="table-scroll">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th>Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tabelaServico"></tbody>
-                    </table>
+                <div class="abas-notas" role="tablist" aria-label="Tipo de lançamento">
+                    <button id="abaServico" class="aba-notas" type="button" role="tab" aria-selected="true" aria-controls="painelServico"><i class="fas fa-tools"></i> Serviços</button>
+                    <button id="abaProduto" class="aba-notas" type="button" role="tab" aria-selected="false" aria-controls="painelProduto" tabindex="-1"><i class="fas fa-shopping-cart"></i> Produtos</button>
                 </div>
-            </div>
-
-            <div class="container-tabela">
-                <h2 class="accent-green"><i class="fas fa-shopping-cart"></i> Notas de Produto</h2>
-                <div class="table-scroll">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th class="col-venc">Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tabelaProduto"></tbody>
-                    </table>
-                </div>
+                <section id="painelServico" role="tabpanel" aria-labelledby="abaServico" tabindex="0">
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th>Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabelaServico"></tbody>
+                        </table>
+                    </div>
+                </section>
+                <section id="painelProduto" role="tabpanel" aria-labelledby="abaProduto" tabindex="0" hidden>
+                    <div class="table-scroll">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th class="col-venc">Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabelaProduto"></tbody>
+                        </table>
+                    </div>
+                </section>
             </div>
         </main>
     </div>

@@ -18,8 +18,10 @@ function criarInterface(relacoes = []) {
     const element = () => ({
         value: '', dataset: {}, style: {}, disabled: false, children: [], events: {},
         classList: { add() {} },
-        controls: {},
+        controls: {}, attributes: {},
         addEventListener(tipo, fn) { this.events[tipo] = fn; },
+        setAttribute(name, value) { this.attributes[name] = value; },
+        getAttribute(name) { return this.attributes[name]; },
         replaceChildren(...children) { this.children = children; },
         appendChild(child) { this.children.push(child); },
         querySelector(selector) {
@@ -29,7 +31,7 @@ function criarInterface(relacoes = []) {
         querySelectorAll() { return []; },
         set innerHTML(value) { this.html = value; this.children = []; },
         get innerHTML() { return this.html || ''; },
-        focus() {}
+        focus() { this.focused = true; }
     });
     const document = {
         documentElement: { setAttribute() {} },
@@ -67,6 +69,42 @@ function digitar(element, value) {
     element.value = value;
     element.events.input({ target: element });
 }
+
+test('abas alternam os painéis sem alterar os totais gerais e aceitam navegação por teclado', () => {
+    const { context, elements } = criarInterface();
+    const servico = elements.get('abaServico');
+    const produto = elements.get('abaProduto');
+    assert.equal(servico.getAttribute('aria-selected'), 'true');
+    assert.equal(elements.get('painelServico').hidden, false);
+    assert.equal(elements.get('painelProduto').hidden, true);
+
+    context.notasTeste = {
+        servico: { tipo: 'SERVICO', mes: 'JANEIRO', ano: 2027, fornecedor: 'SERVICO', valor: 100, status: 'Pendente' },
+        produto: { tipo: 'PRODUTO', mes: 'JANEIRO', ano: 2027, fornecedor: 'PRODUTO', valor: 200, status: 'Pendente' }
+    };
+    elements.get('mesFiltro').value = 'JANEIRO';
+    elements.get('anoFiltro').value = '2027';
+    elements.get('filtroLocal').value = 'TODOS';
+    vm.runInContext('dadosCarregados = notasTeste; renderizarDados()', context);
+    assert.equal(elements.get('totalPendente').innerText, 'R$ 300,00');
+
+    produto.events.click();
+    assert.equal(produto.getAttribute('aria-selected'), 'true');
+    assert.equal(produto.tabIndex, 0);
+    assert.equal(servico.tabIndex, -1);
+    assert.equal(elements.get('painelServico').hidden, true);
+    assert.equal(elements.get('painelProduto').hidden, false);
+    assert.equal(elements.get('totalPendente').innerText, 'R$ 300,00');
+    assert.equal(elements.get('tabelaServico').children.length, 2);
+    assert.equal(elements.get('tabelaProduto').children.length, 2);
+
+    let prevenido = false;
+    produto.events.keydown({ key: 'ArrowLeft', preventDefault() { prevenido = true; } });
+    assert.equal(prevenido, true);
+    assert.equal(servico.getAttribute('aria-selected'), 'true');
+    assert.equal(servico.focused, true);
+    assert.equal(elements.get('painelProduto').hidden, true);
+});
 
 test('autocomplete AE preserva dados digitados e não escolhe fornecedor ambíguo', () => {
     const { elements } = criarInterface([

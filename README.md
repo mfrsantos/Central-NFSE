@@ -6,6 +6,7 @@ Sistema de controle de contas a pagar para a empresa Vaccinar, focado no departa
 
 - **Autenticação**: Login com Firebase Auth
 - **Gestão de Contas**: Adicionar, editar, remover notas de serviço e produto
+- **Abas de lançamentos**: Alternar entre serviços e produtos mantendo filtros e totais gerais
 - **Contratos com pedido AE**: Cadastrar pedidos únicos por fornecedor, acompanhar a validade e reutilizar o mesmo AE nos lançamentos enviados ao CSC
 - **Filtros**: Por mês, ano, filial e busca por texto
 - **Ações**: Enviar e-mails para processamento, aprovação de valores altos, replicar para próximo mês

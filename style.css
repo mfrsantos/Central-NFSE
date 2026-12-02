@@ -131,6 +131,10 @@ select:focus { background: var(--surface-muted-strong); color: var(--text-main);
 .header-actions input#inputBusca { background: var(--bg-input); color: var(--text-main); border: 1px solid var(--border-main); padding: 10px 14px; border-radius: 8px; min-width: 200px; width: 250px; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
 .header-actions input#inputBusca:focus { outline: none; border-color: var(--primary-blue); box-shadow: 0 0 0 3px rgba(229, 40, 32, 0.12); }
 .header-actions input#inputBusca::selection, .login-box input::selection, .form-grid input::selection, .input-tabela::selection { background: rgba(229, 40, 32, 0.22); color: var(--text-main); }
+.abas-notas { display: flex; gap: 8px; border-bottom: 1px solid var(--border-main); margin-bottom: 16px; }
+.aba-notas { background: transparent; color: var(--text-dim); border: 0; border-bottom: 3px solid transparent; padding: 10px 16px; font-size: 0.95rem; font-weight: 700; cursor: pointer; }
+.aba-notas[aria-selected="true"] { color: var(--primary-blue); border-bottom-color: var(--primary-blue); }
+.aba-notas:focus-visible { outline: 2px solid var(--primary-blue); outline-offset: -2px; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 900px; }
 th { text-align: left; padding: 12px; color: var(--text-dim); border-bottom: 2px solid var(--border-main); }

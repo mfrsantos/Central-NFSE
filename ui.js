@@ -286,12 +286,24 @@ const obterDataLocalISO = () => {
     return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
 };
 
+const selecionarAbaNotas = (selecionada, focar = false) => {
+    ['Servico', 'Produto'].forEach((tipo) => {
+        const ativa = tipo === selecionada;
+        const aba = document.getElementById(`aba${tipo}`);
+        aba.setAttribute('aria-selected', String(ativa));
+        aba.tabIndex = ativa ? 0 : -1;
+        document.getElementById(`painel${tipo}`).hidden = !ativa;
+        if (ativa && focar) aba.focus();
+    });
+};
+
 export const initUI = () => {
     inicializarTema();
     setFiltroMesAtual();
     atualizarAnosFiltro();
     document.getElementById('cAEInicio').value = obterDataLocalISO();
     atualizarSugestoesHistorico();
+    selecionarAbaNotas('Servico');
 
     // Event listeners
     document.getElementById('btnLogin').addEventListener('click', handleLogin);
@@ -306,6 +318,17 @@ export const initUI = () => {
     document.getElementById('btnLogout').addEventListener('click', handleLogout);
     document.getElementById('btnThemeToggle').addEventListener('click', alternarTema);
     document.getElementById('btnSalvarManual').addEventListener('click', handleSalvarManual);
+    ['Servico', 'Produto'].forEach((tipo) => {
+        const aba = document.getElementById(`aba${tipo}`);
+        aba.addEventListener('click', () => selecionarAbaNotas(tipo));
+        aba.addEventListener('keydown', (event) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const destino = event.key === 'Home' ? 'Servico' : event.key === 'End' ? 'Produto'
+                : tipo === 'Servico' ? 'Produto' : 'Servico';
+            selecionarAbaNotas(destino, true);
+        });
+    });
     document.getElementById('btnSalvarContratoAE').addEventListener('click', handleSalvarContratoAE);
     document.getElementById('btnCancelarContratoAE').addEventListener('click', limparFormularioContratoAE);
     document.getElementById('filtroContratoAE').addEventListener('change', renderizarParcelasAE);
