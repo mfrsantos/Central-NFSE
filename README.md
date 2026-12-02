@@ -39,7 +39,7 @@ Ao publicar esta versão, publique também as regras atualizadas de `database.ru
 
 Para o botão de pedidos até R$ 10.000,00, configure o destinatário em `configuracao/emails/pedidosAte10Mil` no Realtime Database. O botão de aprovação existente atende valores acima de R$ 10.000,00. Ambos preparam um e-mail com lançamentos pendentes dos filtros selecionados, apenas quando têm número de pedido e vencimento válido preenchidos; as parcelas AE não são incluídas. Os botões aguardam as alterações na tabela serem salvas.
 
-As linhas dos pedidos usam um separador testado no Outlook para evitar espaçamento irregular. Outros programas de e-mail podem apresentar as quebras de forma diferente.
+Os pedidos são separados por uma linha em branco, usando quebras simples no Outlook para evitar espaçamento irregular. Outros programas de e-mail podem apresentar as quebras de forma diferente.
 
 No cadastro de contratos, informe o fornecedor, o pedido AE, início, duração e os dados mensais padrão. São criadas parcelas por competência (mês e ano), separadas das notas de serviço; o vencimento é informado manualmente em cada parcela. Meses anteriores ao mês do cadastro são **presumidos enviados**, identificados na tabela e podem ser revertidos para pendentes. Edite contratos antigos para informar os dados e gerar as parcelas; lançamentos manuais anteriores não são vinculados.
 

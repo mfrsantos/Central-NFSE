@@ -175,7 +175,7 @@ test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos fi
         [
             'MATRIZ - Pedido: LIMITE - Fornecedor: 123456 - EMPRESA - Valor: R$ 10.000,00 - C/C: 123 - Venc.: 15/01/2027.',
             'MATRIZ - Pedido: MENOR - Fornecedor: 123456 - EMPRESA & CIA CONTINUAÇÃO FINAL - Valor: R$ 9.999,99 - C/C: 123 - Venc.: 15/01/2027.'
-        ].join('\u2028')
+        ].join('\u2028\u2028')
     ].join('\r\n'));
     assert.doesNotMatch(context.window.location.href, /(?<!%0D)%0A/);
     assert.match(corpoAbaixo, /Pedido: MENOR/);
@@ -196,7 +196,7 @@ test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos fi
         [
             'MATRIZ - Pedido: MAIOR - Fornecedor: 123456 - EMPRESA - Valor: R$ 10.000,01 - C/C: 123 - Venc.: 15/01/2027.',
             'MATRIZ - Pedido: MAIOR-2 - Fornecedor: 123456 - EMPRESA 100% - Valor: R$ 20.000,00 - C/C: 123 - Venc.: 15/01/2027.'
-        ].join('\u2028')
+        ].join('\u2028\u2028')
     ].join('\r\n'));
     assert.match(corpoAcima, /Pedido: MAIOR/);
     assert.doesNotMatch(corpoAcima, /MENOR|LIMITE|SEM-DATA-ALTA|DATA-INVALIDA-ALTA/);

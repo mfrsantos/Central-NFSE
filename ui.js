@@ -1297,7 +1297,7 @@ export const renderizarDados = () => {
                 .replace(/[\r\n\u2028\u2029]+/g, ' ')
         );
         // O Outlook converte este separador em quebras simples, evitando espaçamento irregular.
-        const corpoEmail = [saudacao, '', introducao, '', linhas.join('\u2028')].join('\r\n');
+        const corpoEmail = [saudacao, '', introducao, '', linhas.join('\u2028\u2028')].join('\r\n');
         const copia = aprovacao ? emails.ccAprovacao || '' : '';
         const assunto = aprovacao ? 'Pedidos aguardando aprovação' : 'Pedidos Aguardando Aprovação';
         const parametros = [`subject=${encodeURIComponent(assunto)}`];
