@@ -140,9 +140,10 @@ test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos fi
     const { context, elements, chamadas, erros } = criarInterface();
     const base = { tipo: 'SERVICO', mes: 'JANEIRO', ano: 2027, local: 'MATRIZ', fornecedor: 'EMPRESA', cc: '123', codFor: '123456', status: 'Pendente', vencimento: '15/01/2027' };
     context.notasTeste = {
-        menor: { ...base, pedido: 'MENOR', valor: 9999.99, fornecedor: 'EMPRESA\r\nCONTINUAÇÃO' },
+        menor: { ...base, pedido: 'MENOR', valor: 9999.99, fornecedor: 'EMPRESA & CIA\r\nCONTINUAÇÃO\u2028FINAL' },
         limite: { ...base, tipo: 'PRODUTO', pedido: 'LIMITE', valor: 10000 },
         maior: { ...base, pedido: 'MAIOR', valor: 10000.01 },
+        maior2: { ...base, pedido: 'MAIOR-2', valor: 20000, fornecedor: 'EMPRESA 100%' },
         semData: { ...base, pedido: 'SEM-DATA', valor: 100, vencimento: '' },
         semDataAlta: { ...base, pedido: 'SEM-DATA-ALTA', valor: 20000, vencimento: ' ' },
         dataInvalida: { ...base, pedido: 'DATA-INVALIDA', valor: 100, vencimento: '31/02/2027' },
@@ -171,8 +172,10 @@ test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos fi
         '',
         'Segue abaixo os pedidos pendentes:',
         '',
-        'MATRIZ - Pedido: LIMITE - Fornecedor: 123456 - EMPRESA - Valor: R$ 10.000,00 - C/C: 123 - Venc.: 15/01/2027.',
-        'MATRIZ - Pedido: MENOR - Fornecedor: 123456 - EMPRESA CONTINUAÇÃO - Valor: R$ 9.999,99 - C/C: 123 - Venc.: 15/01/2027.'
+        [
+            'MATRIZ - Pedido: LIMITE - Fornecedor: 123456 - EMPRESA - Valor: R$ 10.000,00 - C/C: 123 - Venc.: 15/01/2027.',
+            'MATRIZ - Pedido: MENOR - Fornecedor: 123456 - EMPRESA & CIA CONTINUAÇÃO FINAL - Valor: R$ 9.999,99 - C/C: 123 - Venc.: 15/01/2027.'
+        ].join('\u2028')
     ].join('\r\n'));
     assert.doesNotMatch(context.window.location.href, /(?<!%0D)%0A/);
     assert.match(corpoAbaixo, /Pedido: MENOR/);
@@ -185,9 +188,19 @@ test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos fi
     const corpoAcima = emailAcima.searchParams.get('body');
     assert.equal(emailAcima.pathname, 'aprovacao@example.test');
     assert.equal(emailAcima.searchParams.get('cc'), 'copia@example.test');
+    assert.equal(corpoAcima, [
+        'Juliana, tudo bem?',
+        '',
+        'Segue abaixo os pedidos aguardando aprovação:',
+        '',
+        [
+            'MATRIZ - Pedido: MAIOR - Fornecedor: 123456 - EMPRESA - Valor: R$ 10.000,01 - C/C: 123 - Venc.: 15/01/2027.',
+            'MATRIZ - Pedido: MAIOR-2 - Fornecedor: 123456 - EMPRESA 100% - Valor: R$ 20.000,00 - C/C: 123 - Venc.: 15/01/2027.'
+        ].join('\u2028')
+    ].join('\r\n'));
     assert.match(corpoAcima, /Pedido: MAIOR/);
     assert.doesNotMatch(corpoAcima, /MENOR|LIMITE|SEM-DATA-ALTA|DATA-INVALIDA-ALTA/);
-    assert.equal((corpoAcima.match(/Pedido:/g) || []).length, 1);
+    assert.equal((corpoAcima.match(/Pedido:/g) || []).length, 2);
     assert.deepEqual(chamadas, []);
     assert.deepEqual(erros, []);
 });

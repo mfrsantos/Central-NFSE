@@ -1294,9 +1294,10 @@ export const renderizarDados = () => {
         const introducao = aprovacao ? 'Segue abaixo os pedidos aguardando aprovação:' : 'Segue abaixo os pedidos pendentes:';
         const linhas = pedidos.map(i =>
             `${i.local} - Pedido: ${i.pedido || ''} - Fornecedor: ${i.codFor || ''} - ${i.fornecedor} - Valor: R$ ${fmtMoeda(i.valor)} - C/C: ${i.cc || ''} - Venc.: ${i.vencimento || ''}.`
-                .replace(/[\r\n]+/g, ' ')
+                .replace(/[\r\n\u2028\u2029]+/g, ' ')
         );
-        const corpoEmail = [saudacao, '', introducao, '', ...linhas].join('\r\n');
+        // O Outlook converte este separador em quebras simples, evitando espaçamento irregular.
+        const corpoEmail = [saudacao, '', introducao, '', linhas.join('\u2028')].join('\r\n');
         const copia = aprovacao ? emails.ccAprovacao || '' : '';
         const assunto = aprovacao ? 'Pedidos aguardando aprovação' : 'Pedidos Aguardando Aprovação';
         const parametros = [`subject=${encodeURIComponent(assunto)}`];
