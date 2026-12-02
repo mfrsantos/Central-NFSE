@@ -7,7 +7,7 @@ Sistema de controle de contas a pagar para a empresa Vaccinar, focado no departa
 - **Autenticação**: Login com Firebase Auth
 - **Gestão de Contas**: Adicionar, editar, remover notas de serviço e produto
 - **Contratos com pedido AE**: Cadastrar pedidos únicos por fornecedor, acompanhar a validade e reutilizar o mesmo AE nos lançamentos enviados ao CSC
-- **Filtros**: Por mês, filial e busca por texto
+- **Filtros**: Por mês, ano, filial e busca por texto
 - **Ações**: Enviar e-mails para processamento, aprovação de valores altos, replicar para próximo mês
 - **Importação CSV**: Importar dados de notas via arquivo CSV
 - **Relatórios**: Totais pendentes e enviados
@@ -38,11 +38,13 @@ Ao publicar esta versão, publique também as regras atualizadas de `database.ru
 
 No cadastro de contratos, informe o fornecedor, o pedido AE, início, duração e os dados mensais padrão. São criadas parcelas por competência (mês e ano), separadas das notas de serviço; o vencimento é informado manualmente em cada parcela. Meses anteriores ao mês do cadastro são **presumidos enviados**, identificados na tabela e podem ser revertidos para pendentes. Edite contratos antigos para informar os dados e gerar as parcelas; lançamentos manuais anteriores não são vinculados.
 
-Na tabela de parcelas, ajuste os dados, informe o vencimento e prepare o e-mail. Após enviá-lo pelo aplicativo de e-mail, use **Marcar enviada**. O total de parcelas restantes representa as não marcadas como enviadas e não comprova pagamento. A validade do contrato é um controle separado, calculado a partir da data de início e da duração. Pedido, fornecedor e vigência ficam bloqueados após a geração das parcelas; para uma nova vigência, cadastre outro contrato. A importação CSV não associa contratos AE automaticamente.
+Na tabela de parcelas, aparece apenas a parcela correspondente ao mês e ano selecionados no topo. Ajuste os dados, informe o vencimento e prepare o e-mail. Após enviá-lo pelo aplicativo de e-mail, use **Marcar enviada**. O total de parcelas restantes representa as não marcadas como enviadas e não comprova pagamento. A validade do contrato é um controle separado, calculado a partir da data de início e da duração. Pedido, fornecedor e vigência ficam bloqueados após a geração das parcelas; para uma nova vigência, cadastre outro contrato. A importação CSV não associa contratos AE automaticamente.
 
 As parcelas AE não fazem parte do fluxo de aprovação de valores altos nem dos totais das notas de serviço.
 
 Ao atualizar esta funcionalidade, publique primeiro as regras de `database.rules.json` no Realtime Database **central-notas-vaccinar-default-rtdb**. A exclusão de um contrato remove também suas parcelas, mas não altera lançamentos manuais antigos.
+
+O mês e ano selecionados também definem a competência das novas notas manuais e importações CSV, a verificação de duplicidade e a limpeza. Notas antigas sem ano são consideradas de **2026**, sem alterar os registros existentes. Após atualizar a aplicação, todos os usuários devem recarregar a página antes de fazer novos lançamentos.
 
 ## Melhorias Implementadas
 

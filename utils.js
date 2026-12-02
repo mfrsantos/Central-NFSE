@@ -52,6 +52,9 @@ export const parseValorAE = (texto) => {
     return numero > 0 && numero < 100000000 ? numero : null;
 };
 
+export const correspondeCompetencia = (item, mes, ano) =>
+    item.mes === mes && (item.ano ?? 2026) === ano;
+
 export const gerarParcelasAE = (inicio, meses, padrao, hoje) => {
     const [ano, mes] = inicio.split('-').map(Number);
     const parcelas = {};
@@ -69,14 +72,14 @@ export const gerarParcelasAE = (inicio, meses, padrao, hoje) => {
     return parcelas;
 };
 
-export const validarData = (dataStr) => {
+export const validarData = (dataStr, anoPadrao = new Date().getFullYear()) => {
     const regex = /^(\d{2})\/(\d{2})(?:\/(\d{4}))?$/;
     const match = regex.exec(dataStr);
     if (!match) return false;
 
     const dia = Number(match[1]);
     const mes = Number(match[2]);
-    const ano = match[3] ? Number(match[3]) : new Date().getFullYear();
+    const ano = match[3] ? Number(match[3]) : anoPadrao;
     const data = new Date(ano, mes - 1, dia);
 
     return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia;

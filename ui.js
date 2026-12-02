@@ -1,5 +1,5 @@
 // ui.js - Funções de interface
-import { esc, fmtMoeda, REGRAS_SENHA, senhaValida, requisitosFaltantes, mostrarErro, mostrarSucesso, mostrarAviso, parseCSV, parseMoeda, parseValorAE, gerarParcelasAE, validarValor, validarData } from './utils.js';
+import { esc, fmtMoeda, REGRAS_SENHA, senhaValida, requisitosFaltantes, mostrarErro, mostrarSucesso, mostrarAviso, parseCSV, parseMoeda, parseValorAE, gerarParcelasAE, correspondeCompetencia, validarValor, validarData } from './utils.js';
 import { carregarDados, carregarContratosAE, carregarEmails, salvarItem, atualizarItem, removerItem, obterItem, verificarPedidoExistente, salvarContratoAE, atualizarContratoAE, inicializarParcelasAE, atualizarParcelaAE, removerContratoAE } from './data.js';
 import { listaMeses, deParaFilial } from './config.js';
 import { login, logout, registrar, redefinirSenha } from './auth.js';
@@ -256,6 +256,31 @@ const setFiltroMesAtual = () => {
     }
 };
 
+const atualizarAnosFiltro = () => {
+    const filtro = document.getElementById('anoFiltro');
+    const anoAtual = new Date().getFullYear();
+    const selecionado = Number(filtro.value) || anoAtual;
+    const anosContratos = Object.values(contratosAECarregados)
+        .flatMap((contrato) => [contrato.inicio, contrato.fim])
+        .filter((data) => /^\d{4}-\d{2}-\d{2}$/.test(data || ''))
+        .map((data) => Number(data.slice(0, 4)));
+    const primeiro = Math.min(2026, anoAtual, selecionado, ...anosContratos);
+    const ultimo = Math.max(anoAtual + 10, selecionado, ...anosContratos);
+    filtro.replaceChildren();
+    for (let ano = primeiro; ano <= ultimo; ano++) {
+        const opcao = document.createElement('option');
+        opcao.value = String(ano);
+        opcao.textContent = String(ano);
+        filtro.appendChild(opcao);
+    }
+    filtro.value = String(selecionado);
+};
+
+const obterCompetenciaSelecionada = () => ({
+    mes: document.getElementById('mesFiltro').value,
+    ano: Number(document.getElementById('anoFiltro').value)
+});
+
 const obterDataLocalISO = () => {
     const hoje = new Date();
     return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
@@ -264,6 +289,7 @@ const obterDataLocalISO = () => {
 export const initUI = () => {
     inicializarTema();
     setFiltroMesAtual();
+    atualizarAnosFiltro();
     document.getElementById('cAEInicio').value = obterDataLocalISO();
     atualizarSugestoesHistorico();
 
@@ -319,7 +345,12 @@ export const initUI = () => {
     });
     document.getElementById('csvInput').addEventListener('change', handleCSVImport);
     document.getElementById('btnCleanup').addEventListener('click', handleCleanupImport);
-    document.getElementById('mesFiltro').addEventListener('change', renderizarDados);
+    const atualizarCompetencia = () => {
+        renderizarDados();
+        renderizarParcelasAE();
+    };
+    document.getElementById('mesFiltro').addEventListener('change', atualizarCompetencia);
+    document.getElementById('anoFiltro').addEventListener('change', atualizarCompetencia);
     document.getElementById('filtroLocal').addEventListener('change', renderizarDados);
     document.getElementById('inputBusca').addEventListener('input', renderizarDados);
 };
@@ -447,6 +478,7 @@ const handleLogout = async () => {
 };
 
 const handleSalvarManual = async () => {
+    const { mes, ano } = obterCompetenciaSelecionada();
     const item = {
         tipo: document.getElementById('mTipo').value,
         local: document.getElementById('mLocal').value,
@@ -458,7 +490,8 @@ const handleSalvarManual = async () => {
         vencimento: document.getElementById('mVenc').value,
         pagamento: document.getElementById('mPagamento').value,
         status: "Pendente",
-        mes: document.getElementById('mesFiltro').value
+        mes,
+        ano
     };
 
     // Validação básica
@@ -474,7 +507,7 @@ const handleSalvarManual = async () => {
         mostrarErro('Valor inválido');
         return;
     }
-    if (item.vencimento && !validarData(item.vencimento)) {
+    if (item.vencimento && !validarData(item.vencimento, ano)) {
         mostrarErro('Data de vencimento inválida (formato DD/MM)');
         return;
     }
@@ -698,9 +731,12 @@ const renderizarParcelasAE = () => {
     const tabela = document.getElementById('tabelaParcelasAE');
     const filtro = document.getElementById('filtroContratoAE');
     if (!tabela || !filtro) return;
+    const { mes, ano } = obterCompetenciaSelecionada();
+    const numeroMes = listaMeses.indexOf(mes) + 1;
+    const competenciaSelecionada = `${ano}-${String(numeroMes).padStart(2, '0')}`;
     tabela.replaceChildren();
     contratosAEOrdenados().filter((contrato) => !filtro.value || contrato.id === filtro.value).forEach((contrato) => {
-        Object.entries(contrato.parcelas || {}).sort(([a], [b]) => a.localeCompare(b)).forEach(([competencia, parcela]) => {
+        Object.entries(contrato.parcelas || {}).filter(([competencia]) => competencia === competenciaSelecionada).forEach(([competencia, parcela]) => {
             const enviada = parcela.status === 'Enviado ao CSC';
             const chaveRascunho = `${contrato.id}/${competencia}`;
             const rascunho = rascunhosParcelasAE.get(chaveRascunho);
@@ -817,6 +853,7 @@ const renderizarParcelasAE = () => {
 export const setContratosAE = (contratos) => {
     contratosAECarregados = contratos;
     importarRelacoesDosDados(contratos);
+    atualizarAnosFiltro();
     renderizarContratosAE();
 };
 
@@ -829,11 +866,11 @@ const handleCSVImport = async (event) => {
         try {
             const csvText = e.target.result;
             const dados = parseCSV(csvText);
-            const mesAtual = document.getElementById('mesFiltro').value;
+            const { mes: mesAtual, ano: anoAtual } = obterCompetenciaSelecionada();
 
             console.log('=== INICIANDO IMPORTAÇÃO CSV ===');
             console.log(`Total de linhas: ${dados.length}`);
-            console.log(`Mês selecionado: ${mesAtual}`);
+            console.log(`Competência selecionada: ${mesAtual}/${anoAtual}`);
             console.log('Primeiras linhas:', dados.slice(0, 2));
 
             let processados = 0;
@@ -911,7 +948,7 @@ const handleCSVImport = async (event) => {
 
                     // ===== VERIFICAÇÃO DE DUPLICAÇÃO =====
                     // Verificar se o pedido já existe no Firebase
-                    const pedidoExistente = await verificarPedidoExistente(pedido, mesAtual);
+                    const pedidoExistente = await verificarPedidoExistente(pedido, mesAtual, anoAtual);
                     
                     if (pedidoExistente) {
                         // Se o pedido existe, verificar se é do mesmo fornecedor
@@ -960,6 +997,7 @@ const handleCSVImport = async (event) => {
                         pagamento: "BOLETO",
                         status: "Pendente",
                         mes: mesAtual,
+                        ano: anoAtual,
                         dataImportacao: new Date().toISOString()
                     };
 
@@ -1023,26 +1061,26 @@ const handleCSVImport = async (event) => {
 };
 
 const handleCleanupImport = async () => {
-    const mesAtual = document.getElementById('mesFiltro').value;
+    const { mes: mesAtual, ano: anoAtual } = obterCompetenciaSelecionada();
 
     abrirConfirmacao(
         'ATENÇÃO',
-        `Você está prestes a DELETAR TODOS os lançamentos de ${mesAtual}.\n\nEsta ação não pode ser desfeita!`,
+        `Você está prestes a DELETAR TODOS os lançamentos de ${mesAtual}/${anoAtual}.\n\nEsta ação não pode ser desfeita!`,
         async () => {
-            // Deletar TODOS os itens do mês selecionado
+            // Deletar TODOS os itens da competência selecionada
             const itensParaRemover = Object.entries(dadosCarregados)
                 .map(([id, item]) => ({ id, ...item }))
-                .filter(item => item.mes === mesAtual);
+                .filter(item => correspondeCompetencia(item, mesAtual, anoAtual));
 
             if (itensParaRemover.length === 0) {
-                mostrarErro(`Nenhum lançamento encontrado para ${mesAtual}.`);
+                mostrarErro(`Nenhum lançamento encontrado para ${mesAtual}/${anoAtual}.`);
                 return;
             }
 
             let removidos = 0;
             let erros = 0;
             
-            console.log(`Iniciando limpeza de ${itensParaRemover.length} registros para ${mesAtual}`);
+            console.log(`Iniciando limpeza de ${itensParaRemover.length} registros para ${mesAtual}/${anoAtual}`);
             
             for (const item of itensParaRemover) {
                 try {
@@ -1054,7 +1092,7 @@ const handleCleanupImport = async () => {
                 }
             }
 
-            let mensagem = `✓ ${removidos} lançamentos removidos de ${mesAtual}`;
+            let mensagem = `✓ ${removidos} lançamentos removidos de ${mesAtual}/${anoAtual}`;
             if (erros > 0) {
                 mensagem += `\n⚠️ ${erros} erros durante a limpeza`;
             }
@@ -1092,14 +1130,14 @@ const criarLinhaGrupo = (texto, colSpan = 10) => {
 export const renderizarDados = () => {
     if (!dadosCarregados) return;
 
-    const mesAtu = document.getElementById('mesFiltro').value;
+    const { mes: mesAtu, ano: anoAtu } = obterCompetenciaSelecionada();
     const localF = document.getElementById('filtroLocal').value;
     const busca = document.getElementById('inputBusca').value.toLowerCase();
 
     const itens = Object.keys(dadosCarregados).map(id => ({ id, ...dadosCarregados[id] }))
         .filter(i => {
             const termo = String((i.pedido || "") + (i.fornecedor || "") + (i.codFor || "")).toLowerCase();
-            return i.mes === mesAtu && (localF === "TODOS" || i.local === localF) && termo.includes(busca);
+            return correspondeCompetencia(i, mesAtu, anoAtu) && (localF === "TODOS" || i.local === localF) && termo.includes(busca);
         })
         .sort((a, b) => {
             const ga = getGrupoExibicao(a);

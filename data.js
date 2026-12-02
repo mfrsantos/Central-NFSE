@@ -3,6 +3,7 @@ import { getDatabase, ref, push, onValue, remove, update, get, runTransaction, s
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { firebaseConfig } from './config.js';
+import { correspondeCompetencia } from './utils.js';
 
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
@@ -150,16 +151,16 @@ export const obterItem = async (id) => {
     }
 };
 
-export const verificarPedidoExistente = async (pedido, mes) => {
+export const verificarPedidoExistente = async (pedido, mes, ano) => {
     try {
         const snap = await get(contasRef);
         const dados = snap.val();
         
         if (!dados) return null;
         
-        // Procurar por um item com o mesmo pedido e mês
+        // Procurar por um item com o mesmo pedido e competência
         for (const [id, item] of Object.entries(dados)) {
-            if (item.pedido === pedido && item.mes === mes) {
+            if (item.pedido === pedido && correspondeCompetencia(item, mes, ano)) {
                 return item; // Retorna o item encontrado
             }
         }
