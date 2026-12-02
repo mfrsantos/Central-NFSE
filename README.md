@@ -6,6 +6,7 @@ Sistema de controle de contas a pagar para a empresa Vaccinar, focado no departa
 
 - **Autenticação**: Login com Firebase Auth
 - **Gestão de Contas**: Adicionar, editar, remover notas de serviço e produto
+- **Contratos com pedido AE**: Cadastrar pedidos únicos por fornecedor, acompanhar a validade e reutilizar o mesmo AE nos lançamentos enviados ao CSC
 - **Filtros**: Por mês, filial e busca por texto
 - **Ações**: Enviar e-mails para processamento, aprovação de valores altos, replicar para próximo mês
 - **Importação CSV**: Importar dados de notas via arquivo CSV
@@ -33,6 +34,9 @@ Sistema de controle de contas a pagar para a empresa Vaccinar, focado no departa
 ## Configuração Firebase
 
 As configurações estão em `config.js`. Para produção, considere mover para variáveis de ambiente.
+Ao publicar esta versão, publique também as regras atualizadas de `database.rules.json` para habilitar o acesso autorizado ao cadastro de contratos AE.
+
+No cadastro de contratos, informe o fornecedor, o pedido AE, a data de início e a duração em meses. O sistema calcula o fim previsto contando a data inicial como o primeiro dia de vigência. No lançamento manual, selecione o contrato para preencher o fornecedor e bloquear o número do pedido. A importação CSV não associa contratos AE automaticamente. O e-mail ao CSC identificará o campo como "Pedido AE" quando o contrato for selecionado no lançamento manual.
 
 ## Melhorias Implementadas
 

@@ -7,6 +7,7 @@ import { firebaseConfig } from './config.js';
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 const contasRef = ref(db, 'contas');
+const contratosAERef = ref(db, 'contratosAE');
 
 // Falha na auditoria não desfaz a operação já concluída
 const registrarAuditoria = async (acao, contaId, detalhe) => {
@@ -40,6 +41,15 @@ export const carregarDados = (callback, onError) => {
     });
 };
 
+export const carregarContratosAE = (callback, onError) => {
+    return onValue(contratosAERef, (snap) => {
+        callback(snap.val() || {});
+    }, (error) => {
+        console.error('Erro ao carregar contratos AE:', error);
+        if (onError) onError(error);
+    });
+};
+
 export const carregarEmails = async () => {
     const snap = await get(ref(db, 'configuracao/emails'));
     return snap.val() || {};
@@ -53,6 +63,36 @@ export const salvarItem = async (item) => {
         throw new Error('Erro ao salvar item');
     }
     await registrarAuditoria('CRIAR', novoId, resumirItem(item));
+};
+
+export const salvarContratoAE = async (contrato) => {
+    let novoId = null;
+    try {
+        novoId = (await push(contratosAERef, contrato)).key;
+    } catch (error) {
+        throw new Error('Erro ao salvar contrato AE');
+    }
+    await registrarAuditoria('CRIAR', novoId, `Contrato AE | pedido ${contrato.pedido} | ${contrato.fornecedor}`);
+};
+
+export const atualizarContratoAE = async (id, contrato) => {
+    try {
+        await update(ref(db, `contratosAE/${id}`), contrato);
+    } catch (error) {
+        throw new Error('Erro ao atualizar contrato AE');
+    }
+    await registrarAuditoria('ATUALIZAR', id, `Contrato AE | pedido ${contrato.pedido} | ${contrato.fornecedor}`);
+};
+
+export const removerContratoAE = async (id) => {
+    let anterior = null;
+    try {
+        anterior = (await get(ref(db, `contratosAE/${id}`))).val();
+        await remove(ref(db, `contratosAE/${id}`));
+    } catch (error) {
+        throw new Error('Erro ao remover contrato AE');
+    }
+    await registrarAuditoria('EXCLUIR', id, `Contrato AE | pedido ${anterior?.pedido || '-'}`);
 };
 
 export const atualizarItem = async (id, campo, valor) => {

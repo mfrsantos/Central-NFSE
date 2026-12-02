@@ -103,6 +103,28 @@
                 </div>
             </div>
 
+            <section class="manual-entry contratos-entry">
+                <h3><i class="fas fa-file-contract"></i> Contratos com pedido AE</h3>
+                <p class="contratos-ajuda">Cadastre o pedido único do contrato. A validade é calculada a partir da data de início e da duração.</p>
+                <div class="form-grid">
+                    <input type="text" id="cAEFornecedor" list="historicoFornecedores" placeholder="Fornecedor">
+                    <input type="text" id="cAECodFor" list="historicoCodFor" placeholder="Cód. fornecedor (opcional)">
+                    <input type="text" id="cAEPedido" placeholder="Nº do pedido AE">
+                    <label class="campo-contrato">Início do contrato<input type="date" id="cAEInicio"></label>
+                    <label class="campo-contrato">Duração (meses)<input type="number" id="cAEMeses" min="1" max="120" step="1" placeholder="Ex.: 12"></label>
+                    <button id="btnSalvarContratoAE" class="btn-acao-main">CADASTRAR AE</button>
+                    <button id="btnCancelarContratoAE" class="btn-acao-main btn-cancelar-contrato" type="button" style="display:none;">CANCELAR EDIÇÃO</button>
+                </div>
+                <div class="table-scroll contratos-scroll">
+                    <table class="tabela-contratos">
+                        <thead>
+                            <tr><th>Fornecedor</th><th>Cód.</th><th>Pedido AE</th><th>Início</th><th>Fim previsto</th><th>Tempo restante</th><th>Ações</th></tr>
+                        </thead>
+                        <tbody id="tabelaContratosAE"></tbody>
+                    </table>
+                </div>
+            </section>
+
             <section class="manual-entry">
                 <h3><i class="fas fa-plus-circle"></i> Novo Lançamento</h3>
                 <div class="form-grid">
@@ -113,7 +135,10 @@
                         <option value="TOLEDO">TOLEDO</option><option value="PINHAIS">PINHAIS</option>
                         <option value="NOVA PONTE">NOVA PONTE</option>
                     </select>
-                    <input type="text" id="mPedido" autocomplete="off" placeholder="Nº Pedido">
+                    <select id="mContratoAE" aria-label="Selecionar contrato com pedido AE">
+                        <option value="">Sem contrato AE</option>
+                    </select>
+                    <input type="text" id="mPedido" autocomplete="off" placeholder="Nº Pedido (PC ou AE)">
                     <input type="text" id="mCodFor" list="historicoCodFor" placeholder="Cód. Forn.">
                     <datalist id="historicoCodFor"></datalist>
                     <input type="text" id="mFornecedor" list="historicoFornecedores" placeholder="Fornecedor">
@@ -142,7 +167,7 @@
                     <table>
                         <thead>
                             <tr>
-                                <th>Filial</th><th class="col-pedido">Nº PC</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th>Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
+                                <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th>Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
                             </tr>
                         </thead>
                         <tbody id="tabelaServico"></tbody>
@@ -156,7 +181,7 @@
                     <table>
                         <thead>
                             <tr>
-                                <th>Filial</th><th class="col-pedido">Nº PC</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th class="col-venc">Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
+                                <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th class="col-venc">Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
                             </tr>
                         </thead>
                         <tbody id="tabelaProduto"></tbody>

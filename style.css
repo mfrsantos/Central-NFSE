@@ -102,6 +102,16 @@ select:focus { background: var(--surface-muted-strong); color: var(--text-main);
 .form-grid input, .form-grid select { background: var(--bg-input); border: 1px solid var(--border-main); color: var(--text-main); padding: 10px; border-radius: 4px; caret-color: var(--text-main); }
 .form-grid input:focus, .form-grid select:focus { background: var(--surface-muted-strong); color: var(--text-main); outline: none; border-color: var(--primary-blue); box-shadow: 0 0 0 3px rgba(229, 40, 32, 0.12); }
 .btn-acao-main { background: var(--primary-blue); color: #fff; border: none; font-weight: bold; cursor: pointer; border-radius: 4px; }
+.contratos-ajuda { color: var(--text-dim); margin: -8px 0 14px; font-size: 0.9rem; }
+.campo-contrato { display: grid; gap: 5px; color: var(--text-dim); font-size: 0.8rem; }
+.campo-contrato input { width: 100%; box-sizing: border-box; }
+.contratos-scroll { margin-top: 16px; }
+.tabela-contratos { min-width: 760px; }
+.contrato-expirado { color: var(--danger); font-weight: 700; }
+.contrato-vencendo { color: #b45309; font-weight: 700; }
+.btn-editar-contrato, .btn-excluir-contrato { border: 0; background: transparent; color: var(--primary-blue); cursor: pointer; padding: 5px; }
+.btn-excluir-contrato { color: var(--danger); margin-left: 6px; }
+.badge-ae { display: inline-block; margin-right: 4px; padding: 2px 5px; border-radius: 4px; background: rgba(229, 40, 32, 0.12); color: var(--primary-blue); font-size: 10px; font-weight: 700; }
 
 /* Tabelas */
 .container-tabela { background: var(--bg-card); margin: 0 30px 30px; padding: 20px; border-radius: 10px; box-shadow: 0 5px 16px rgba(16, 24, 40, 0.06); }

@@ -1,10 +1,12 @@
 // ui.js - Funções de interface
 import { esc, fmtMoeda, REGRAS_SENHA, senhaValida, requisitosFaltantes, mostrarErro, mostrarSucesso, mostrarAviso, parseCSV, parseMoeda, validarValor, validarData } from './utils.js';
-import { carregarDados, carregarEmails, salvarItem, atualizarItem, removerItem, obterItem, verificarPedidoExistente } from './data.js';
+import { carregarDados, carregarContratosAE, carregarEmails, salvarItem, atualizarItem, removerItem, obterItem, verificarPedidoExistente, salvarContratoAE, atualizarContratoAE, removerContratoAE } from './data.js';
 import { listaMeses, deParaFilial } from './config.js';
 import { login, logout, registrar, redefinirSenha } from './auth.js';
 
 let dadosCarregados = {};
+let contratosAECarregados = {};
+let contratoAEEditando = null;
 const THEME_STORAGE_KEY = 'erp_vaccinar_theme';
 const MANUAL_HISTORY_KEY = 'erp_vaccinar_manual_history';
 const MANUAL_HISTORY_LIMIT = 50;
@@ -248,9 +250,15 @@ const setFiltroMesAtual = () => {
     }
 };
 
+const obterDataLocalISO = () => {
+    const hoje = new Date();
+    return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+};
+
 export const initUI = () => {
     inicializarTema();
     setFiltroMesAtual();
+    document.getElementById('cAEInicio').value = obterDataLocalISO();
     atualizarSugestoesHistorico();
 
     // Event listeners
@@ -266,6 +274,9 @@ export const initUI = () => {
     document.getElementById('btnLogout').addEventListener('click', handleLogout);
     document.getElementById('btnThemeToggle').addEventListener('click', alternarTema);
     document.getElementById('btnSalvarManual').addEventListener('click', handleSalvarManual);
+    document.getElementById('btnSalvarContratoAE').addEventListener('click', handleSalvarContratoAE);
+    document.getElementById('btnCancelarContratoAE').addEventListener('click', limparFormularioContratoAE);
+    document.getElementById('mContratoAE').addEventListener('change', preencherPedidoContratoAE);
     document.getElementById('mFornecedor').addEventListener('input', (event) => {
         if (!event.target.value.trim()) {
             document.getElementById('mCodFor').value = '';
@@ -290,6 +301,7 @@ export const initUI = () => {
 };
 
 let cancelarDados = null;
+let cancelarContratosAE = null;
 // Destinatários ficam no banco (configuracao/emails), fora do código público
 let emails = {};
 
@@ -300,6 +312,9 @@ export const onLogin = () => {
         mostrarAviso('Usuário sem acesso liberado. Solicite a liberação à TI informando seu e-mail.');
         await handleLogout();
     });
+    cancelarContratosAE = carregarContratosAE(setContratosAE, () => {
+        mostrarErro('Não foi possível carregar os contratos AE. Verifique as regras de acesso do Firebase.');
+    });
     document.getElementById('loginOverlay').style.display = 'none';
     document.getElementById('appContent').style.display = 'block';
     showLoading();
@@ -309,8 +324,13 @@ export const onLogin = () => {
 
 export const onLogout = () => {
     if (cancelarDados) cancelarDados();
+    if (cancelarContratosAE) cancelarContratosAE();
     cancelarDados = null;
+    cancelarContratosAE = null;
     dadosCarregados = {};
+    contratosAECarregados = {};
+    preencherSelectContratosAE();
+    renderizarContratosAE();
     document.getElementById('loginEmail').value = '';
     document.getElementById('loginPass').value = '';
     document.getElementById('loginOverlay').style.display = 'flex';
@@ -402,18 +422,21 @@ const handleLogout = async () => {
 };
 
 const handleSalvarManual = async () => {
+    const contratoAEId = document.getElementById('mContratoAE').value;
+    const contratoAE = contratoAEId ? contratosAECarregados[contratoAEId] : null;
     const item = {
         tipo: document.getElementById('mTipo').value,
         local: document.getElementById('mLocal').value,
-        pedido: document.getElementById('mPedido').value,
-        codFor: normalizarCodigoFornecedor(document.getElementById('mCodFor').value),
-        fornecedor: document.getElementById('mFornecedor').value.toUpperCase(),
+        pedido: contratoAE ? contratoAE.pedido : document.getElementById('mPedido').value.trim(),
+        codFor: contratoAE ? contratoAE.codFor : normalizarCodigoFornecedor(document.getElementById('mCodFor').value),
+        fornecedor: (contratoAE ? contratoAE.fornecedor : document.getElementById('mFornecedor').value).toUpperCase(),
         cc: document.getElementById('mCC').value,
         valor: parseMoeda(document.getElementById('mValor').value),
         vencimento: document.getElementById('mVenc').value,
         pagamento: document.getElementById('mPagamento').value,
         status: "Pendente",
-        mes: document.getElementById('mesFiltro').value
+        mes: document.getElementById('mesFiltro').value,
+        ...(contratoAE ? { contratoAEId } : {})
     };
 
     // Validação básica
@@ -440,9 +463,171 @@ const handleSalvarManual = async () => {
         mostrarSucesso('Item salvo com sucesso');
         // Limpar campos
         ["mPedido", "mCodFor", "mFornecedor", "mCC", "mValor", "mVenc"].forEach(id => document.getElementById(id).value = "");
+        document.getElementById('mContratoAE').value = '';
+        document.getElementById('mPedido').readOnly = false;
     } catch (error) {
         mostrarErro(error.message);
     }
+};
+
+const calcularFimContratoAE = (inicio, meses) => {
+    const [ano, mes, dia] = inicio.split('-').map(Number);
+    const alvoMes = mes - 1 + meses;
+    const fimMes = new Date(ano, alvoMes + 1, 0).getDate();
+    const dataFim = new Date(ano, alvoMes, Math.min(dia, fimMes));
+    dataFim.setDate(dataFim.getDate() - 1);
+    return `${dataFim.getFullYear()}-${String(dataFim.getMonth() + 1).padStart(2, '0')}-${String(dataFim.getDate()).padStart(2, '0')}`;
+};
+
+const formatarDataContrato = (data) => {
+    if (!data) return '-';
+    const [ano, mes, dia] = data.split('-');
+    return `${dia}/${mes}/${ano}`;
+};
+
+const obterSituacaoContratoAE = (inicio, fim) => {
+    const [anoInicio, mesInicio, diaInicio] = inicio.split('-').map(Number);
+    const [ano, mes, dia] = fim.split('-').map(Number);
+    const dataFim = new Date(ano, mes - 1, dia);
+    const hoje = new Date();
+    const inicioUTC = Date.UTC(anoInicio, mesInicio - 1, diaInicio);
+    const fimUTC = Date.UTC(ano, mes - 1, dia);
+    const hojeUTC = Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+    if (inicioUTC > hojeUTC) return { texto: `Inicia em ${formatarDataContrato(inicio)}`, classe: '', ativo: false };
+    const diasRestantes = (fimUTC - hojeUTC) / 86400000;
+    if (diasRestantes < 0) return { texto: 'Encerrado', classe: 'contrato-expirado', ativo: false };
+    if (diasRestantes === 0) return { texto: 'Vence hoje', classe: 'contrato-vencendo', ativo: true };
+
+    let mesesRestantes = (dataFim.getFullYear() - hoje.getFullYear()) * 12 + dataFim.getMonth() - hoje.getMonth();
+    if (dataFim.getDate() < hoje.getDate()) mesesRestantes--;
+    const texto = mesesRestantes < 1 ? 'Menos de 1 mês' : `${mesesRestantes} ${mesesRestantes === 1 ? 'mês' : 'meses'}`;
+    return { texto, classe: mesesRestantes <= 2 ? 'contrato-vencendo' : '', ativo: true };
+};
+
+const contratosAEOrdenados = () => Object.entries(contratosAECarregados)
+    .map(([id, contrato]) => ({ id, ...contrato }))
+    .sort((a, b) => a.fim.localeCompare(b.fim) || a.fornecedor.localeCompare(b.fornecedor));
+
+const preencherSelectContratosAE = () => {
+    const select = document.getElementById('mContratoAE');
+    if (!select) return;
+    const selecionado = select.value;
+    select.replaceChildren(new Option('Sem contrato AE', ''));
+    contratosAEOrdenados().filter((contrato) => obterSituacaoContratoAE(contrato.inicio, contrato.fim).ativo).forEach((contrato) => {
+        const option = new Option(`${contrato.fornecedor} — AE ${contrato.pedido} (até ${formatarDataContrato(contrato.fim)})`, contrato.id);
+        select.appendChild(option);
+    });
+    if ([...select.options].some((option) => option.value === selecionado)) select.value = selecionado;
+};
+
+const preencherPedidoContratoAE = () => {
+    const id = document.getElementById('mContratoAE').value;
+    const contrato = id ? contratosAECarregados[id] : null;
+    const pedido = document.getElementById('mPedido');
+    pedido.readOnly = Boolean(contrato);
+    if (contrato) {
+        pedido.value = contrato.pedido;
+        document.getElementById('mCodFor').value = contrato.codFor || '';
+        document.getElementById('mFornecedor').value = contrato.fornecedor;
+    } else {
+        pedido.value = '';
+    }
+};
+
+const limparFormularioContratoAE = () => {
+    contratoAEEditando = null;
+    ['cAEFornecedor', 'cAECodFor', 'cAEPedido', 'cAEMeses'].forEach((id) => {
+        document.getElementById(id).value = '';
+    });
+    document.getElementById('cAEInicio').value = obterDataLocalISO();
+    document.getElementById('btnSalvarContratoAE').textContent = 'CADASTRAR AE';
+    document.getElementById('btnCancelarContratoAE').style.display = 'none';
+};
+
+const handleSalvarContratoAE = async () => {
+    const fornecedor = document.getElementById('cAEFornecedor').value.trim().toUpperCase();
+    const codFor = normalizarCodigoFornecedor(document.getElementById('cAECodFor').value);
+    const pedido = document.getElementById('cAEPedido').value.trim();
+    const inicio = document.getElementById('cAEInicio').value;
+    const meses = Number(document.getElementById('cAEMeses').value);
+    if (!fornecedor || !pedido || !inicio || !Number.isInteger(meses) || meses < 1 || meses > 120) {
+        mostrarErro('Informe fornecedor, pedido AE, data de início e duração de 1 a 120 meses.');
+        return;
+    }
+    if (document.getElementById('cAECodFor').value.trim() && !codFor) {
+        mostrarErro('O código do fornecedor deve ter exatamente 6 números.');
+        return;
+    }
+
+    const contrato = { fornecedor, codFor, pedido, inicio, meses, fim: calcularFimContratoAE(inicio, meses) };
+    try {
+        if (contratoAEEditando) {
+            await atualizarContratoAE(contratoAEEditando, contrato);
+            mostrarSucesso('Contrato AE atualizado.');
+        } else {
+            await salvarContratoAE(contrato);
+            mostrarSucesso('Contrato AE cadastrado.');
+        }
+        limparFormularioContratoAE();
+    } catch (error) {
+        mostrarErro(error.message);
+    }
+};
+
+const editarContratoAE = (id) => {
+    const contrato = contratosAECarregados[id];
+    if (!contrato) return;
+    contratoAEEditando = id;
+    document.getElementById('cAEFornecedor').value = contrato.fornecedor;
+    document.getElementById('cAECodFor').value = contrato.codFor || '';
+    document.getElementById('cAEPedido').value = contrato.pedido;
+    document.getElementById('cAEInicio').value = contrato.inicio;
+    document.getElementById('cAEMeses').value = contrato.meses;
+    document.getElementById('btnSalvarContratoAE').textContent = 'ATUALIZAR AE';
+    document.getElementById('btnCancelarContratoAE').style.display = 'inline-block';
+    document.getElementById('cAEFornecedor').focus();
+};
+
+const excluirContratoAE = (id) => {
+    abrirConfirmacao('EXCLUIR CONTRATO AE', 'Deseja realmente excluir este contrato? Lançamentos já cadastrados não serão alterados.', async () => {
+        try {
+            await removerContratoAE(id);
+            mostrarSucesso('Contrato AE removido.');
+        } catch (error) {
+            mostrarErro(error.message);
+        }
+    }, 'EXCLUIR');
+};
+
+const renderizarContratosAE = () => {
+    const tabela = document.getElementById('tabelaContratosAE');
+    if (!tabela) return;
+    const contratos = contratosAEOrdenados();
+    tabela.replaceChildren();
+    contratos.forEach((contrato) => {
+        const situacao = obterSituacaoContratoAE(contrato.inicio, contrato.fim);
+        const linha = document.createElement('tr');
+        linha.innerHTML = `
+            <td>${esc(contrato.fornecedor)}</td>
+            <td>${esc(contrato.codFor || '-')}</td>
+            <td>${esc(contrato.pedido)}</td>
+            <td>${formatarDataContrato(contrato.inicio)}</td>
+            <td>${formatarDataContrato(contrato.fim)}</td>
+            <td class="${situacao.classe}">${situacao.texto}</td>
+            <td>
+                <button class="btn-editar-contrato" type="button" aria-label="Editar contrato AE"><i class="fas fa-edit"></i></button>
+                <button class="btn-excluir-contrato" type="button" aria-label="Excluir contrato AE"><i class="fas fa-trash"></i></button>
+            </td>`;
+        linha.querySelector('.btn-editar-contrato').addEventListener('click', () => editarContratoAE(contrato.id));
+        linha.querySelector('.btn-excluir-contrato').addEventListener('click', () => excluirContratoAE(contrato.id));
+        tabela.appendChild(linha);
+    });
+    preencherSelectContratosAE();
+};
+
+export const setContratosAE = (contratos) => {
+    contratosAECarregados = contratos;
+    renderizarContratosAE();
 };
 
 const handleCSVImport = async (event) => {
@@ -772,7 +957,7 @@ export const renderizarDados = () => {
             tr.classList.add(`row-grupo-${grupo}`);
             if (isEnv) tr.classList.add('row-enviada');
 
-            const tdPedido = `<td class="col-pedido"><input type="text" value="${esc(item.pedido)}" class="input-tabela" onblur="atualizarCampo('${esc(item.id)}', 'pedido', this.value)"></td>`;
+            const tdPedido = `<td class="col-pedido">${item.contratoAEId ? '<span class="badge-ae">AE</span>' : ''}<input type="text" value="${esc(item.pedido)}" class="input-tabela" ${item.contratoAEId ? 'readonly aria-label="Pedido AE vinculado ao contrato"' : `onblur="atualizarCampo('${esc(item.id)}', 'pedido', this.value)"`}></td>`;
             const tdValor = `<td class="col-valor">R$ <input type="text" value="${fmtMoeda(item.valor)}" class="input-tabela col-valor" onblur="atualizarCampo('${esc(item.id)}', 'valor', this.value)"></td>`;
 
             const tdPagamento = `<td>
@@ -851,7 +1036,8 @@ window.abrirModalItem = async (id) => {
     try {
         const item = await obterItem(id);
         const corpoEmail = gerarTextoEmail(item);
-        const assunto = `Enc. ${item.local} - Pedido: ${item.pedido || ''} - Fornecedor: ${item.codFor || ''} - ${item.fornecedor} - Valor: R$ ${fmtMoeda(item.valor)} - C/C: ${item.cc || ''} - Venc.: ${item.vencimento || ''}`;
+        const rotuloPedido = item.contratoAEId ? 'Pedido AE' : 'Pedido';
+        const assunto = `Enc. ${item.local} - ${rotuloPedido}: ${item.pedido || ''} - Fornecedor: ${item.codFor || ''} - ${item.fornecedor} - Valor: R$ ${fmtMoeda(item.valor)} - C/C: ${item.cc || ''} - Venc.: ${item.vencimento || ''}`;
 
         if (item.tipo === 'SERVICO') {
             abrirModal("Tratar Serviço", corpoEmail, [
@@ -902,7 +1088,8 @@ window.removerItemUI = async (id) => {
 
 const gerarTextoEmail = (c) => {
     const vFmt = fmtMoeda(c.valor);
-    return `Bom dia! \n\nSegue Para Lançamento: \n${c.local} - Pedido: ${c.pedido || ''} - Fornecedor: ${c.codFor || ''} - ${c.fornecedor} - Valor: R$ ${vFmt} - C/C: ${c.cc || ''} - Venc.: ${c.vencimento || ''} \n\nPagamento via: ${c.pagamento}.`;
+    const rotuloPedido = c.contratoAEId ? 'Pedido AE' : 'Pedido';
+    return `Bom dia! \n\nSegue Para Lançamento: \n${c.local} - ${rotuloPedido}: ${c.pedido || ''} - Fornecedor: ${c.codFor || ''} - ${c.fornecedor} - Valor: R$ ${vFmt} - C/C: ${c.cc || ''} - Venc.: ${c.vencimento || ''} \n\nPagamento via: ${c.pagamento}.`;
 };
 
 const abrirModal = (t, p, btns) => {
