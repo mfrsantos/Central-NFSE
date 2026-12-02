@@ -1,5 +1,5 @@
 // ui.js - Funções de interface
-import { esc, fmtMoeda, REGRAS_SENHA, senhaValida, requisitosFaltantes, mostrarErro, mostrarSucesso, mostrarAviso, parseCSV, parseMoeda, parseValorAE, gerarParcelasAE, correspondeCompetencia, validarValor, validarData } from './utils.js';
+import { esc, fmtMoeda, REGRAS_SENHA, senhaValida, requisitosFaltantes, mostrarErro, mostrarSucesso, mostrarAviso, parseCSV, parseMoeda, parseValorAE, gerarParcelasAE, correspondeCompetencia, validarValor, vencimentoParaCalendario } from './utils.js';
 import { carregarDados, carregarContratosAE, carregarEmails, salvarItem, atualizarItem, removerItem, obterItem, verificarPedidoExistente, salvarContratoAE, atualizarContratoAE, inicializarParcelasAE, atualizarParcelaAE, removerContratoAE } from './data.js';
 import { listaMeses, deParaFilial } from './config.js';
 import { login, logout, registrar, redefinirSenha } from './auth.js';
@@ -7,6 +7,7 @@ import { login, logout, registrar, redefinirSenha } from './auth.js';
 let dadosCarregados = {};
 let contratosAECarregados = {};
 let contratoAEEditando = null;
+let atualizacoesCamposPendentes = 0;
 const rascunhosParcelasAE = new Map();
 const THEME_STORAGE_KEY = 'erp_vaccinar_theme';
 const MANUAL_HISTORY_KEY = 'erp_vaccinar_manual_history';
@@ -502,6 +503,12 @@ const handleLogout = async () => {
 
 const handleSalvarManual = async () => {
     const { mes, ano } = obterCompetenciaSelecionada();
+    const campoVencimento = document.getElementById('mVenc');
+    const vencimento = campoVencimento.value;
+    if (campoVencimento.validity?.badInput || (vencimento && vencimentoParaCalendario(vencimento, ano)?.data !== vencimento)) {
+        mostrarErro('Informe uma data de vencimento válida.');
+        return;
+    }
     const item = {
         tipo: document.getElementById('mTipo').value,
         local: document.getElementById('mLocal').value,
@@ -510,7 +517,7 @@ const handleSalvarManual = async () => {
         fornecedor: document.getElementById('mFornecedor').value.toUpperCase(),
         cc: document.getElementById('mCC').value,
         valor: parseMoeda(document.getElementById('mValor').value),
-        vencimento: document.getElementById('mVenc').value,
+        vencimento: vencimento ? formatarDataContrato(vencimento) : '',
         pagamento: document.getElementById('mPagamento').value,
         status: "Pendente",
         mes,
@@ -530,11 +537,6 @@ const handleSalvarManual = async () => {
         mostrarErro('Valor inválido');
         return;
     }
-    if (item.vencimento && !validarData(item.vencimento, ano)) {
-        mostrarErro('Data de vencimento inválida (formato DD/MM)');
-        return;
-    }
-
     try {
         await salvarItem(item);
         salvarNoHistoricoManual(item);
@@ -591,6 +593,7 @@ const limparFormularioContratoAE = () => {
         document.getElementById(id).value = '';
     });
     document.getElementById('cAELocal').value = 'MATRIZ';
+    document.getElementById('cAELocal').disabled = false;
     document.getElementById('cAEPagamento').value = 'BOLETO';
     document.getElementById('cAEInicio').value = obterDataLocalISO();
     document.getElementById('cAEInicio').disabled = false;
@@ -629,6 +632,10 @@ const handleSalvarContratoAE = async () => {
         valor,
         pagamento: document.getElementById('cAEPagamento').value
     };
+    if (!padrao.local) {
+        mostrarErro('Selecione a filial do contrato.');
+        return;
+    }
     const contrato = { fornecedor, codFor, pedido, inicio, meses, fim: calcularFimContratoAE(inicio, meses), padrao };
     const anterior = contratoAEEditando ? contratosAECarregados[contratoAEEditando] : null;
     if (contratoAEEditando && !anterior) {
@@ -640,8 +647,9 @@ const handleSalvarContratoAE = async () => {
     try {
         if (anterior && anterior.parcelas) {
             if (inicio !== anterior.inicio || meses !== anterior.meses || pedido !== anterior.pedido
-                || fornecedor !== anterior.fornecedor || codFor !== anterior.codFor) {
-                mostrarErro('Não é possível alterar o pedido, fornecedor ou vigência de um contrato com parcelas.');
+                || fornecedor !== anterior.fornecedor || codFor !== anterior.codFor
+                || (anterior.padrao?.local && padrao.local !== anterior.padrao.local)) {
+                mostrarErro('Não é possível alterar o pedido, fornecedor, filial ou vigência de um contrato com parcelas.');
                 return;
             }
             await atualizarContratoAE(contratoAEEditando, contrato);
@@ -674,14 +682,18 @@ const editarContratoAE = (id) => {
     document.getElementById('cAEPedido').value = contrato.pedido;
     document.getElementById('cAEInicio').value = contrato.inicio;
     document.getElementById('cAEMeses').value = contrato.meses;
-    document.getElementById('cAELocal').value = contrato.padrao?.local || 'MATRIZ';
+    document.getElementById('cAELocal').value = contrato.padrao?.local || (contrato.parcelas ? '' : 'MATRIZ');
     document.getElementById('cAECC').value = contrato.padrao?.cc || '';
     document.getElementById('cAEValor').value = contrato.padrao ? fmtMoeda(contrato.padrao.valor) : '';
     document.getElementById('cAEPagamento').value = contrato.padrao?.pagamento || 'BOLETO';
     document.getElementById('cAEInicio').disabled = Boolean(contrato.parcelas);
     document.getElementById('cAEMeses').disabled = Boolean(contrato.parcelas);
+    document.getElementById('cAELocal').disabled = Boolean(contrato.parcelas && contrato.padrao?.local);
     ['cAEFornecedor', 'cAECodFor', 'cAEPedido'].forEach((campo) => document.getElementById(campo).disabled = Boolean(contrato.parcelas));
     document.getElementById('avisoEdicaoContratoAE').hidden = !contrato.parcelas;
+    document.getElementById('avisoEdicaoContratoAE').textContent = contrato.parcelas && !contrato.padrao?.local
+        ? 'Este contrato não possui filial definida. Selecione a filial para habilitar as parcelas; depois ela ficará bloqueada.'
+        : 'Pedido, fornecedor, filial e vigência ficam bloqueados após a geração. Alterações nos dados padrão não modificam parcelas existentes; para uma nova vigência, cadastre outro contrato.';
     document.getElementById('btnSalvarContratoAE').textContent = 'ATUALIZAR AE';
     document.getElementById('btnCancelarContratoAE').style.display = 'inline-block';
     document.getElementById('cAEFornecedor').focus();
@@ -732,7 +744,11 @@ const renderizarContratosAE = () => {
     renderizarParcelasAE();
 };
 
-const dadosParcelaNaLinha = (linha) => {
+const dadosParcelaNaLinha = (linha, local) => {
+    if (!local) {
+        mostrarErro('A filial do contrato não está definida. Edite o contrato para informá-la.');
+        return null;
+    }
     const valor = linha.querySelector('.parcela-valor').value;
     const valorNumerico = parseValorAE(valor);
     const vencimento = linha.querySelector('.parcela-vencimento').value;
@@ -742,7 +758,7 @@ const dadosParcelaNaLinha = (linha) => {
         return null;
     }
     return {
-        local: linha.querySelector('.parcela-local').value,
+        local,
         cc,
         valor: valorNumerico,
         vencimento,
@@ -764,12 +780,12 @@ const renderizarParcelasAE = () => {
             const chaveRascunho = `${contrato.id}/${competencia}`;
             const rascunho = rascunhosParcelasAE.get(chaveRascunho);
             const linha = document.createElement('tr');
-            const locais = ['MATRIZ', 'ARAGUAINA', 'GOIANIRA', 'BOM DESPACHO', 'TOLEDO', 'PINHAIS', 'NOVA PONTE'];
+            const local = contrato.padrao?.local;
             linha.innerHTML = `
                 <td>${esc(competencia.slice(5))}/${esc(competencia.slice(0, 4))}</td>
-                <td>${esc(contrato.fornecedor)}</td>
+                <td>${local ? esc(local) : 'Filial não definida no contrato'}</td>
                 <td>${esc(contrato.pedido)}</td>
-                <td><select class="input-tabela parcela-local" aria-label="Filial">${locais.map((local) => `<option value="${local}" ${local === parcela.local ? 'selected' : ''}>${local}</option>`).join('')}</select></td>
+                <td>${esc(contrato.fornecedor)}</td>
                 <td><input class="input-tabela parcela-cc" aria-label="Centro de custo" value="${esc(parcela.cc)}"></td>
                 <td><input class="input-tabela parcela-valor" aria-label="Valor da parcela" value="${fmtMoeda(parcela.valor)}"></td>
                 <td><input type="date" class="input-tabela parcela-vencimento" aria-label="Vencimento da parcela" value="${esc(parcela.vencimento)}"></td>
@@ -782,7 +798,6 @@ const renderizarParcelasAE = () => {
                 </td>`;
 
             if (rascunho) {
-                linha.querySelector('.parcela-local').value = rascunho.local;
                 linha.querySelector('.parcela-cc').value = rascunho.cc;
                 linha.querySelector('.parcela-valor').value = rascunho.valor;
                 linha.querySelector('.parcela-vencimento').value = rascunho.vencimento;
@@ -790,7 +805,6 @@ const renderizarParcelasAE = () => {
             }
             const guardarRascunho = () => {
                 rascunhosParcelasAE.set(chaveRascunho, {
-                    local: linha.querySelector('.parcela-local').value,
                     cc: linha.querySelector('.parcela-cc').value,
                     valor: linha.querySelector('.parcela-valor').value,
                     vencimento: linha.querySelector('.parcela-vencimento').value,
@@ -802,7 +816,7 @@ const renderizarParcelasAE = () => {
                 campo.addEventListener('change', guardarRascunho);
             });
             const salvarDados = async () => {
-                const dados = dadosParcelaNaLinha(linha);
+                const dados = dadosParcelaNaLinha(linha, local);
                 if (!dados) return null;
                 const rascunhoSalvo = rascunhosParcelasAE.get(chaveRascunho);
                 await atualizarParcelaAE(contrato.id, competencia, dados);
@@ -818,7 +832,7 @@ const renderizarParcelasAE = () => {
                 }
             });
             linha.querySelector('.enviar-parcela').addEventListener('click', async () => {
-                const dados = dadosParcelaNaLinha(linha);
+                const dados = dadosParcelaNaLinha(linha, local);
                 if (!dados) return;
                 if (!dados.vencimento) {
                     mostrarErro('Informe o vencimento antes de preparar o envio.');
@@ -848,7 +862,7 @@ const renderizarParcelasAE = () => {
             });
             linha.querySelector('.status-parcela').addEventListener('click', async () => {
                 try {
-                    const dados = enviada ? null : dadosParcelaNaLinha(linha);
+                    const dados = enviada ? null : dadosParcelaNaLinha(linha, local);
                     if (!enviada && (!dados || !dados.vencimento)) {
                         if (dados) mostrarErro('Informe o vencimento antes de marcar a parcela como enviada.');
                         return;
@@ -1218,6 +1232,12 @@ export const renderizarDados = () => {
                     </select>
                 </td>`;
 
+            const vencimento = vencimentoParaCalendario(item.vencimento, anoAtu);
+            const avisoVencimento = vencimento?.presumido
+                ? `<span class="aviso-vencimento">Ano ${anoAtu} presumido</span><button type="button" class="btn-editar-contrato" onclick="atualizarVencimento('${esc(item.id)}', this.parentElement.querySelector('input'))">Confirmar data</button>`
+                : item.vencimento && !vencimento
+                    ? `<span class="aviso-vencimento">Data anterior: ${esc(item.vencimento)}. Selecione uma data válida.</span>`
+                    : '';
             const htmlBase = `
                 <td>${esc(item.local)}</td>
                 ${tdPedido}
@@ -1225,7 +1245,7 @@ export const renderizarDados = () => {
                 <td>${esc(item.fornecedor)}</td>
                 <td class="col-cc">${esc(item.cc)}</td>
                 ${tdValor}
-                <td class="col-venc"><input type="text" value="${esc(item.vencimento)}" class="input-tabela" onblur="atualizarCampo('${esc(item.id)}', 'vencimento', this.value)"></td>
+                <td class="col-venc"><input type="date" value="${esc(vencimento?.data || '')}" class="input-tabela" aria-label="Vencimento" onchange="atualizarVencimento('${esc(item.id)}', this)">${avisoVencimento}</td>
                 ${tdPagamento}
                 <td><span class="status-badge ${isEnv ? 'status-enviado' : 'status-pendente'}">${esc(item.status)}</span></td>`;
 
@@ -1251,20 +1271,37 @@ export const renderizarDados = () => {
 
 
 
-    // Botão aprovação
-    document.getElementById('btnAprovacao').onclick = () => {
-        const alto = itens.filter(i => i.valor >= 10000 && i.status === "Pendente");
-        if (alto.length === 0) return mostrarErro("Nenhuma nota > 10k pendente.");
-        
-        let corpoEmail = "Juliana, tudo bem?\n\nSegue abaixo os pedidos aguardando aprovação:\n\n";
-        
-        alto.forEach(i => {
+    const prepararEmailPedidos = (aprovacao) => {
+        if (atualizacoesCamposPendentes) {
+            return mostrarAviso('Aguarde o salvamento das alterações antes de preparar o e-mail.');
+        }
+        const pedidos = itens.filter(i => i.status === 'Pendente'
+            && typeof i.pedido === 'string' && i.pedido.trim()
+            && typeof i.vencimento === 'string' && i.vencimento.trim()
+            && vencimentoParaCalendario(i.vencimento.trim(), anoAtu)?.data
+            && (aprovacao ? i.valor > 10000 : i.valor <= 10000));
+        if (!pedidos.length) {
+            return mostrarErro(`Nenhum pedido pendente ${aprovacao ? 'acima de' : 'até'} R$ 10 mil com vencimento válido preenchido.`);
+        }
+
+        const destinatario = aprovacao ? emails.aprovacao : emails.pedidosAte10Mil;
+        if (!destinatario) {
+            return mostrarErro(aprovacao
+                ? 'Destinatário de aprovação não configurado.'
+                : 'Destinatário de pedidos até R$ 10 mil não configurado no Firebase.');
+        }
+        let corpoEmail = aprovacao
+            ? "Juliana, tudo bem?\n\nSegue abaixo os pedidos aguardando aprovação:\n\n"
+            : "Olá, tudo bem?\n\nSegue abaixo os pedidos pendentes:\n\n";
+        pedidos.forEach(i => {
             corpoEmail += `${i.local} - Pedido: ${i.pedido || ''} - Fornecedor: ${i.codFor || ''} - ${i.fornecedor} - Valor: R$ ${fmtMoeda(i.valor)} - C/C: ${i.cc || ''} - Venc.: ${i.vencimento || ''}.\n`;
         });
-
-        if (!emails.aprovacao) return mostrarErro("Destinatários de e-mail não configurados.");
-        window.location.href = `mailto:${emails.aprovacao}?cc=${emails.ccAprovacao}&subject=Pedidos aguardando aprovação&body=${encodeURIComponent(corpoEmail)}`;
+        const copia = aprovacao ? emails.ccAprovacao || '' : '';
+        const assunto = aprovacao ? 'Pedidos aguardando aprovação' : 'Pedidos pendentes até R$ 10 mil';
+        window.location.href = `mailto:${destinatario}?cc=${encodeURIComponent(copia)}&subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpoEmail)}`;
     };
+    document.getElementById('btnAbaixo10k').onclick = () => prepararEmailPedidos(false);
+    document.getElementById('btnAprovacao').onclick = () => prepararEmailPedidos(true);
 };
 
 export const setDados = (dados) => {
@@ -1274,12 +1311,35 @@ export const setDados = (dados) => {
 };
 
 // Funções globais para onblur e onclick
+window.atualizarVencimento = (id, campo) => {
+    if (campo.validity.badInput) {
+        mostrarErro('Informe uma data de vencimento válida.');
+        return;
+    }
+    return window.atualizarCampo(id, 'vencimento', campo.value);
+};
+
 window.atualizarCampo = async (id, campo, valor) => {
+    if (campo === 'vencimento' && valor && vencimentoParaCalendario(valor)?.data !== valor) {
+        mostrarErro('Informe uma data de vencimento válida.');
+        return;
+    }
+    const valorFinal = campo === 'valor' ? parseMoeda(valor)
+        : campo === 'vencimento' && valor ? formatarDataContrato(valor) : valor;
+    atualizacoesCamposPendentes++;
+    document.getElementById('btnAbaixo10k').disabled = true;
+    document.getElementById('btnAprovacao').disabled = true;
     try {
-        const valorFinal = (campo === 'valor') ? parseMoeda(valor) : valor;
         await atualizarItem(id, campo, valorFinal);
     } catch (error) {
         mostrarErro(error.message);
+        renderizarDados();
+    } finally {
+        atualizacoesCamposPendentes--;
+        if (!atualizacoesCamposPendentes) {
+            document.getElementById('btnAbaixo10k').disabled = false;
+            document.getElementById('btnAprovacao').disabled = false;
+        }
     }
 };
 

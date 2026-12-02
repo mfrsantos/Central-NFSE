@@ -145,7 +145,9 @@ th.col-pedido, td.col-pedido { width: 90px; max-width: 90px; }
 th.col-codfor, td.col-codfor { width: 90px; max-width: 90px; }
 th.col-cc, td.col-cc { width: 70px; max-width: 70px; }
 th.col-valor, td.col-valor { width: 100px; max-width: 100px; }
-th.col-venc, td.col-venc { width: 90px; max-width: 90px; }
+th.col-venc, td.col-venc { width: 150px; min-width: 150px; }
+.col-venc input[type="date"] { box-sizing: border-box; min-width: 150px; }
+.aviso-vencimento { display: block; color: var(--text-dim); font-size: 0.75rem; margin-top: 5px; }
 
 /* Inputs dentro da tabela */
 .input-tabela { background: transparent; border: none; color: var(--text-main); width: 100%; font-size: 13px; border-bottom: 1px dashed #c7ccd3; padding: 4px; caret-color: var(--text-main); }

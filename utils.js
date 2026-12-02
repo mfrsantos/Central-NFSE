@@ -85,6 +85,18 @@ export const validarData = (dataStr, anoPadrao = new Date().getFullYear()) => {
     return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia;
 };
 
+export const vencimentoParaCalendario = (valor, anoCompetencia) => {
+    if (!valor) return { data: '', presumido: false };
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+    const brasileiro = /^(\d{2})\/(\d{2})(?:\/(\d{4}))?$/.exec(valor);
+    if (!iso && !brasileiro) return null;
+    const dia = iso ? iso[3] : brasileiro[1];
+    const mes = iso ? iso[2] : brasileiro[2];
+    const ano = iso ? iso[1] : brasileiro[3] || String(anoCompetencia);
+    if (!/^\d{4}$/.test(ano) || !validarData(`${dia}/${mes}/${ano}`)) return null;
+    return { data: `${ano}-${mes}-${dia}`, presumido: Boolean(brasileiro && !brasileiro[3]) };
+};
+
 export const validarValor = (valor) => {
     const num = parseMoeda(valor);
     return !isNaN(num) && num >= 0;

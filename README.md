@@ -37,15 +37,21 @@ Sistema de controle de contas a pagar para a empresa Vaccinar, focado no departa
 As configurações estão em `config.js`. Para produção, considere mover para variáveis de ambiente.
 Ao publicar esta versão, publique também as regras atualizadas de `database.rules.json` para habilitar o acesso autorizado ao cadastro de contratos AE.
 
+Para o botão de pedidos até R$ 10.000,00, configure o destinatário em `configuracao/emails/pedidosAte10Mil` no Realtime Database. O botão de aprovação existente atende valores acima de R$ 10.000,00. Ambos preparam um e-mail com lançamentos pendentes dos filtros selecionados, apenas quando têm número de pedido e vencimento válido preenchidos; as parcelas AE não são incluídas. Os botões aguardam as alterações na tabela serem salvas.
+
 No cadastro de contratos, informe o fornecedor, o pedido AE, início, duração e os dados mensais padrão. São criadas parcelas por competência (mês e ano), separadas das notas de serviço; o vencimento é informado manualmente em cada parcela. Meses anteriores ao mês do cadastro são **presumidos enviados**, identificados na tabela e podem ser revertidos para pendentes. Edite contratos antigos para informar os dados e gerar as parcelas; lançamentos manuais anteriores não são vinculados.
 
-Na tabela de parcelas, aparece apenas a parcela correspondente ao mês e ano selecionados no topo. Ajuste os dados, informe o vencimento e prepare o e-mail. Após enviá-lo pelo aplicativo de e-mail, use **Marcar enviada**. O total de parcelas restantes representa as não marcadas como enviadas e não comprova pagamento. A validade do contrato é um controle separado, calculado a partir da data de início e da duração. Pedido, fornecedor e vigência ficam bloqueados após a geração das parcelas; para uma nova vigência, cadastre outro contrato. A importação CSV não associa contratos AE automaticamente.
+Na tabela de parcelas, aparece apenas a parcela correspondente ao mês e ano selecionados no topo. Ajuste os dados, informe o vencimento e prepare o e-mail. Após enviá-lo pelo aplicativo de e-mail, use **Marcar enviada**. O total de parcelas restantes representa as não marcadas como enviadas e não comprova pagamento. A validade do contrato é um controle separado, calculado a partir da data de início e da duração. Pedido, fornecedor, filial e vigência ficam bloqueados após a geração das parcelas; para uma nova vigência, cadastre outro contrato. A importação CSV não associa contratos AE automaticamente.
+
+A filial exibida e usada no envio é a filial atual do contrato e não pode ser alterada na parcela. Se uma parcela antiga tiver outra filial salva, não há alteração em massa: a filial do contrato será gravada ao salvar, enviar ou marcar essa parcela como enviada. Se o contrato não tiver filial definida, edite-o para informá-la antes de tratar suas parcelas.
 
 As parcelas AE não fazem parte do fluxo de aprovação de valores altos nem dos totais das notas de serviço.
 
 Ao atualizar esta funcionalidade, publique primeiro as regras de `database.rules.json` no Realtime Database **central-notas-vaccinar-default-rtdb**. A exclusão de um contrato remove também suas parcelas, mas não altera lançamentos manuais antigos.
 
 O mês e ano selecionados também definem a competência das novas notas manuais e importações CSV, a verificação de duplicidade e a limpeza. Notas antigas sem ano são consideradas de **2026**, sem alterar os registros existentes. Após atualizar a aplicação, todos os usuários devem recarregar a página antes de fazer novos lançamentos.
+
+Nas abas de serviços e produtos, os vencimentos usam calendário. Em vencimentos antigos sem ano, o ano da competência é exibido como presumido; confirme ou altere a data para salvá-la completa. Até a confirmação, e-mails e cópias continuam usando o vencimento original. Datas antigas inválidas permanecem visíveis para correção.
 
 ## Melhorias Implementadas
 

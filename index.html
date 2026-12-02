@@ -131,7 +131,7 @@
                         <button id="btnCancelarContratoAE" class="btn-acao-main btn-cancelar-contrato" type="button" style="display:none;">CANCELAR</button>
                     </div>
                 </div>
-                <p id="avisoEdicaoContratoAE" class="contratos-ajuda" hidden>Pedido, fornecedor e vigência ficam bloqueados após a geração. Alterações nos dados padrão não modificam parcelas existentes; para uma nova vigência, cadastre outro contrato.</p>
+                <p id="avisoEdicaoContratoAE" class="contratos-ajuda" hidden>Pedido, fornecedor, filial e vigência ficam bloqueados após a geração. Alterações nos dados padrão não modificam parcelas existentes; para uma nova vigência, cadastre outro contrato.</p>
                 <div class="table-scroll contratos-scroll">
                     <table class="tabela-contratos">
                         <thead>
@@ -152,7 +152,7 @@
                 </div>
                 <div class="table-scroll">
                     <table class="tabela-parcelas-ae">
-                        <thead><tr><th>Competência</th><th>Fornecedor</th><th>Pedido AE</th><th>Filial</th><th>C.C</th><th>Valor</th><th>Vencimento</th><th>Pagamento</th><th>Status</th><th>Ações</th></tr></thead>
+                        <thead><tr><th>Competência</th><th>Filial</th><th>Pedido AE</th><th>Fornecedor</th><th>C.C</th><th>Valor</th><th>Vencimento</th><th>Pagamento</th><th>Status</th><th>Ações</th></tr></thead>
                         <tbody id="tabelaParcelasAE"></tbody>
                     </table>
                 </div>
@@ -176,7 +176,7 @@
                     <input type="text" id="mCC" list="historicoCC" placeholder="C/C">
                     <datalist id="historicoCC"></datalist>
                     <input type="text" id="mValor" autocomplete="off" placeholder="Valor (0,00)">
-                    <input type="text" id="mVenc" autocomplete="off" placeholder="Venc. (DD/MM)">
+                    <input type="date" id="mVenc" aria-label="Vencimento">
                     <select id="mPagamento">
                         <option value="BOLETO">BOLETO</option>
                         <option value="DEPOSITO">DEPÓSITO</option>
@@ -189,7 +189,8 @@
                 <div class="tabela-header-row">
                     <h2 class="accent-blue"><i class="fas fa-file-invoice"></i> Lançamentos</h2>
                     <div class="header-actions">
-                        <button id="btnAprovacao" class="btn-aprovacao"><i class="fas fa-user-check"></i> Enviar p/ Aprovação (> 10k)</button>
+                        <button id="btnAbaixo10k" class="btn-aprovacao" type="button"><i class="fas fa-envelope"></i> Enviar pendentes (até R$ 10 mil)</button>
+                        <button id="btnAprovacao" class="btn-aprovacao" type="button"><i class="fas fa-user-check"></i> Enviar p/ aprovação (acima de R$ 10 mil)</button>
                         <input type="text" id="inputBusca" placeholder="Pesquisar..." aria-label="Buscar por pedido, fornecedor ou código">
                     </div>
                 </div>
@@ -202,7 +203,7 @@
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th>Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
+                                    <th>Filial</th><th class="col-pedido">Nº PC / AE</th><th class="col-codfor">Cód.</th><th>Fornecedor</th><th class="col-cc">C.C</th><th class="col-valor">Valor</th><th class="col-venc">Venc.</th><th>Pagto</th><th>Status</th><th>Ações</th>
                                 </tr>
                             </thead>
                             <tbody id="tabelaServico"></tbody>

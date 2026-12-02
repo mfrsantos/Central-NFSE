@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { esc, fmtMoeda, gerarParcelasAE, parseValorAE, parseMoeda, parseCSV, correspondeCompetencia, validarData, validarValor } from '../utils.js';
+import { esc, fmtMoeda, gerarParcelasAE, parseValorAE, parseMoeda, parseCSV, correspondeCompetencia, vencimentoParaCalendario, validarValor } from '../utils.js';
 import { listaMeses, deParaFilial } from '../config.js';
 
 const source = readFileSync(new URL('../ui.js', import.meta.url), 'utf8')
@@ -45,12 +45,13 @@ function criarInterface(relacoes = []) {
         document, window: {},
         localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
         listaMeses, deParaFilial, REGRAS_SENHA: [], esc, fmtMoeda, gerarParcelasAE, parseValorAE, parseMoeda, parseCSV,
-        correspondeCompetencia, validarData, validarValor,
+        correspondeCompetencia, vencimentoParaCalendario, validarValor,
         mostrarErro: (message) => erros.push(message), mostrarSucesso() {}, mostrarAviso() {},
         FileReader: class {
             readAsText(file) { leituras.push(this.onload({ target: { result: file.text } })); }
         },
         salvarItem: async (item) => chamadas.push(['salvarItem', item]),
+        atualizarItem: async (id, campo, valor) => chamadas.push(['atualizarItem', id, campo, valor]),
         removerItem: async (id) => chamadas.push(['removerItem', id]),
         verificarPedidoExistente: async (pedido, mes, ano) => {
             chamadas.push(['verificarPedido', pedido, mes, ano]);
@@ -58,7 +59,8 @@ function criarInterface(relacoes = []) {
         },
         salvarContratoAE: async (contrato) => chamadas.push(['criar', contrato]),
         atualizarContratoAE: async (id, contrato) => chamadas.push(['atualizar', id, contrato]),
-        inicializarParcelasAE: async (id, contrato) => chamadas.push(['inicializar', id, contrato])
+        inicializarParcelasAE: async (id, contrato) => chamadas.push(['inicializar', id, contrato]),
+        atualizarParcelaAE: async (id, competencia, dados) => chamadas.push(['atualizarParcela', id, competencia, dados])
     });
     vm.runInContext(source, context);
     vm.runInContext('initUI()', context);
@@ -104,6 +106,114 @@ test('abas alternam os painéis sem alterar os totais gerais e aceitam navegaç�
     assert.equal(servico.getAttribute('aria-selected'), 'true');
     assert.equal(servico.focused, true);
     assert.equal(elements.get('painelProduto').hidden, true);
+});
+
+test('vencimentos nas abas mostram ano presumido e só o gravam após confirmação', async () => {
+    const { context, elements, chamadas, erros } = criarInterface();
+    context.notasTeste = {
+        antiga: { tipo: 'SERVICO', mes: 'JANEIRO', ano: 2027, fornecedor: 'SERVICO', valor: 100, status: 'Pendente', vencimento: '15/01' },
+        produto: { tipo: 'PRODUTO', mes: 'JANEIRO', ano: 2027, fornecedor: 'PRODUTO', valor: 200, status: 'Pendente', vencimento: '01/02/2028' },
+        invalida: { tipo: 'PRODUTO', mes: 'JANEIRO', ano: 2027, fornecedor: 'INVALIDA', valor: 100, status: 'Pendente', vencimento: '31/02' }
+    };
+    elements.get('mesFiltro').value = 'JANEIRO';
+    elements.get('anoFiltro').value = '2027';
+    elements.get('filtroLocal').value = 'TODOS';
+    vm.runInContext('dadosCarregados = notasTeste; renderizarDados()', context);
+    const servico = elements.get('tabelaServico').children[1].innerHTML;
+    const produtos = elements.get('tabelaProduto').children.map((row) => row.innerHTML).join('\n');
+    assert.match(servico, /type="date" value="2027-01-15"/);
+    assert.match(servico, /Ano 2027 presumido/);
+    assert.match(produtos, /type="date" value="2028-02-01"/);
+    assert.match(produtos, /Data anterior: 31\/02/);
+    assert.equal(chamadas.length, 0);
+
+    await context.window.atualizarVencimento('antiga', { value: '2027-01-15', validity: { badInput: false } });
+    assert.deepEqual(chamadas[0], ['atualizarItem', 'antiga', 'vencimento', '15/01/2027']);
+    context.itemEmail = { ...context.notasTeste.antiga, vencimento: chamadas[0][3] };
+    assert.match(vm.runInContext('gerarTextoEmail(itemEmail)', context), /Venc\.: 15\/01\/2027/);
+    await context.window.atualizarVencimento('produto', { value: '', validity: { badInput: true } });
+    assert.equal(chamadas.length, 1);
+    assert.equal(erros.length, 1);
+});
+
+test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos filtros selecionados', () => {
+    const { context, elements, chamadas, erros } = criarInterface();
+    const base = { tipo: 'SERVICO', mes: 'JANEIRO', ano: 2027, local: 'MATRIZ', fornecedor: 'EMPRESA', cc: '123', codFor: '123456', status: 'Pendente', vencimento: '15/01/2027' };
+    context.notasTeste = {
+        menor: { ...base, pedido: 'MENOR', valor: 9999.99 },
+        limite: { ...base, tipo: 'PRODUTO', pedido: 'LIMITE', valor: 10000 },
+        maior: { ...base, pedido: 'MAIOR', valor: 10000.01 },
+        semData: { ...base, pedido: 'SEM-DATA', valor: 100, vencimento: '' },
+        semDataAlta: { ...base, pedido: 'SEM-DATA-ALTA', valor: 20000, vencimento: ' ' },
+        dataInvalida: { ...base, pedido: 'DATA-INVALIDA', valor: 100, vencimento: '31/02/2027' },
+        dataInvalidaAlta: { ...base, pedido: 'DATA-INVALIDA-ALTA', valor: 20000, vencimento: '31/02/2027' },
+        semPedido: { ...base, pedido: ' ', valor: 100 },
+        semPedidoAlto: { ...base, pedido: '', valor: 20000 },
+        enviada: { ...base, pedido: 'ENVIADA', valor: 100, status: 'Enviado ao CSC' },
+        outraFilial: { ...base, pedido: 'OUTRA-FILIAL', valor: 100, local: 'TOLEDO' },
+        outroAno: { ...base, pedido: 'OUTRO-ANO', valor: 100, ano: 2026 }
+    };
+    context.emailsTeste = { aprovacao: 'aprovacao@example.test', ccAprovacao: 'copia@example.test', pedidosAte10Mil: 'pendentes@example.test' };
+    context.window.location = { href: '' };
+    elements.get('mesFiltro').value = 'JANEIRO';
+    elements.get('anoFiltro').value = '2027';
+    elements.get('filtroLocal').value = 'MATRIZ';
+    vm.runInContext('dadosCarregados = notasTeste; emails = emailsTeste; renderizarDados()', context);
+
+    elements.get('btnAbaixo10k').onclick();
+    const emailAbaixo = new URL(context.window.location.href);
+    const corpoAbaixo = emailAbaixo.searchParams.get('body');
+    assert.equal(emailAbaixo.pathname, 'pendentes@example.test');
+    assert.match(corpoAbaixo, /Pedido: MENOR/);
+    assert.match(corpoAbaixo, /Pedido: LIMITE/);
+    assert.doesNotMatch(corpoAbaixo, /MAIOR|SEM-DATA|DATA-INVALIDA|ENVIADA|OUTRA-FILIAL|OUTRO-ANO/);
+    assert.equal((corpoAbaixo.match(/Pedido:/g) || []).length, 2);
+
+    elements.get('btnAprovacao').onclick();
+    const emailAcima = new URL(context.window.location.href);
+    const corpoAcima = emailAcima.searchParams.get('body');
+    assert.equal(emailAcima.pathname, 'aprovacao@example.test');
+    assert.equal(emailAcima.searchParams.get('cc'), 'copia@example.test');
+    assert.match(corpoAcima, /Pedido: MAIOR/);
+    assert.doesNotMatch(corpoAcima, /MENOR|LIMITE|SEM-DATA-ALTA|DATA-INVALIDA-ALTA/);
+    assert.equal((corpoAcima.match(/Pedido:/g) || []).length, 1);
+    assert.deepEqual(chamadas, []);
+    assert.deepEqual(erros, []);
+});
+
+test('botões de envio aguardam o salvamento e são liberados mesmo quando ele falha', async () => {
+    const { context, elements, erros } = criarInterface();
+    let finalizar;
+    context.atualizarItem = () => new Promise((resolve) => { finalizar = resolve; });
+    const salvamento = context.window.atualizarVencimento('nota', { value: '2027-01-15', validity: { badInput: false } });
+    assert.equal(elements.get('btnAbaixo10k').disabled, true);
+    assert.equal(elements.get('btnAprovacao').disabled, true);
+    finalizar();
+    await salvamento;
+    assert.equal(elements.get('btnAbaixo10k').disabled, false);
+    assert.equal(elements.get('btnAprovacao').disabled, false);
+    context.atualizarItem = async () => { throw new Error('Falha ao salvar'); };
+    await context.window.atualizarCampo('nota', 'pedido', '123');
+    assert.equal(elements.get('btnAbaixo10k').disabled, false);
+    assert.equal(elements.get('btnAprovacao').disabled, false);
+    assert.match(erros[0], /Falha ao salvar/);
+});
+
+test('e-mails informam quando não há destinatário configurado ou pedidos elegíveis', () => {
+    const { context, elements, erros } = criarInterface();
+    context.notasTeste = {
+        valido: { tipo: 'SERVICO', mes: 'JANEIRO', ano: 2027, local: 'MATRIZ', fornecedor: 'EMPRESA', valor: 100, pedido: '123', vencimento: '15/01/2027', status: 'Pendente' }
+    };
+    context.window.location = { href: '' };
+    elements.get('mesFiltro').value = 'JANEIRO';
+    elements.get('anoFiltro').value = '2027';
+    elements.get('filtroLocal').value = 'TODOS';
+    vm.runInContext('dadosCarregados = notasTeste; renderizarDados()', context);
+    elements.get('btnAbaixo10k').onclick();
+    assert.match(erros[0], /Destinatário.*não configurado/);
+    elements.get('btnAprovacao').onclick();
+    assert.match(erros[1], /Nenhum pedido pendente acima/);
+    assert.equal(context.window.location.href, '');
 });
 
 test('autocomplete AE preserva dados digitados e não escolhe fornecedor ambíguo', () => {
@@ -164,6 +274,78 @@ test('cadastra parcelas e inicializa contrato antigo sem recriar parcelas existe
     assert.deepEqual(erros, []);
 });
 
+test('parcela usa filial fixa do contrato na ordem exibida, na gravação e no e-mail', async () => {
+    const { context, elements, chamadas, erros } = criarInterface();
+    context.contratoTeste = {
+        fornecedor: 'EMPRESA', codFor: '123456', pedido: 'AE-1', inicio: '2027-01-01', fim: '2027-01-31',
+        meses: 1, padrao: { local: 'ARAGUAINA', cc: '123', valor: 100, pagamento: 'BOLETO' },
+        parcelas: { '2027-01': { local: 'TOLEDO', cc: '123', valor: 100, vencimento: '2027-01-15', pagamento: 'BOLETO', status: 'Pendente' } }
+    };
+    elements.get('mesFiltro').value = 'JANEIRO';
+    elements.get('anoFiltro').value = '2027';
+    vm.runInContext("contratosAECarregados = { contrato: contratoTeste }; emails = { servicos: 'csc@example.test' }; renderizarParcelasAE()", context);
+    let linha = elements.get('tabelaParcelasAE').children[0];
+    assert.match(linha.innerHTML, /01\/2027<\/td>\s*<td>ARAGUAINA<\/td>\s*<td>AE-1<\/td>\s*<td>EMPRESA<\/td>/);
+    assert.doesNotMatch(linha.innerHTML, /parcela-local|<select[^>]*Filial/);
+
+    const preencherParcela = () => {
+        linha.querySelector('.parcela-cc').value = '123';
+        linha.querySelector('.parcela-valor').value = '100,00';
+        linha.querySelector('.parcela-vencimento').value = '2027-01-15';
+        linha.querySelector('.parcela-pagamento').value = 'BOLETO';
+    };
+    preencherParcela();
+    await linha.querySelector('.salvar-parcela').events.click();
+    assert.equal(chamadas[0][3].local, 'ARAGUAINA');
+    linha = elements.get('tabelaParcelasAE').children[0];
+    preencherParcela();
+    await linha.querySelector('.enviar-parcela').events.click();
+    assert.equal(chamadas[1][3].local, 'ARAGUAINA');
+    assert.match(elements.get('modalPreview').innerText, /ARAGUAINA - Pedido AE/);
+    assert.deepEqual(erros, []);
+
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    assert.match(html, /<th>Competência<\/th><th>Filial<\/th><th>Pedido AE<\/th><th>Fornecedor<\/th><th>C\.C<\/th><th>Valor<\/th><th>Vencimento<\/th><th>Pagamento<\/th><th>Status<\/th><th>Ações<\/th>/);
+});
+
+test('filial do contrato com parcelas fica bloqueada e não pode ser alterada ao salvar', async () => {
+    const { context, elements, chamadas, erros } = criarInterface();
+    context.contratoTeste = {
+        fornecedor: 'EMPRESA', codFor: '123456', pedido: 'AE-1', inicio: '2027-01-01', fim: '2027-01-31',
+        meses: 1, padrao: { local: 'TOLEDO', cc: '123', valor: 100, pagamento: 'BOLETO' },
+        parcelas: { '2027-01': { local: 'TOLEDO' } }
+    };
+    vm.runInContext("contratosAECarregados = { contrato: contratoTeste }; editarContratoAE('contrato')", context);
+    assert.equal(elements.get('cAELocal').disabled, true);
+    elements.get('cAELocal').value = 'ARAGUAINA';
+    await vm.runInContext('handleSalvarContratoAE()', context);
+    assert.equal(chamadas.length, 0);
+    assert.match(erros[0], /filial/);
+    vm.runInContext('limparFormularioContratoAE()', context);
+    assert.equal(elements.get('cAELocal').disabled, false);
+});
+
+test('contrato sem filial não presume uma unidade e permite defini-la antes de tratar a parcela', async () => {
+    const { context, elements, chamadas, erros } = criarInterface();
+    context.contratoTeste = {
+        fornecedor: 'EMPRESA', codFor: '123456', pedido: 'AE-1', inicio: '2027-01-01', fim: '2027-01-31',
+        meses: 1, parcelas: { '2027-01': { local: 'TOLEDO', cc: '123', valor: 100, vencimento: '', pagamento: 'BOLETO', status: 'Pendente' } }
+    };
+    elements.get('mesFiltro').value = 'JANEIRO';
+    elements.get('anoFiltro').value = '2027';
+    vm.runInContext("contratosAECarregados = { contrato: contratoTeste }; renderizarParcelasAE()", context);
+    const linha = elements.get('tabelaParcelasAE').children[0];
+    assert.match(linha.innerHTML, /Filial não definida no contrato/);
+    await linha.querySelector('.salvar-parcela').events.click();
+    assert.match(erros[0], /filial do contrato não está definida/i);
+    assert.equal(chamadas.length, 0);
+
+    vm.runInContext("editarContratoAE('contrato')", context);
+    assert.equal(elements.get('cAELocal').value, '');
+    assert.equal(elements.get('cAELocal').disabled, false);
+    assert.match(elements.get('avisoEdicaoContratoAE').textContent, /não possui filial definida/);
+});
+
 test('filtro de competência mostra apenas a parcela e as notas do mês e ano selecionados', () => {
     const { context, elements } = criarInterface();
     const parcela = { local: 'MATRIZ', cc: '123', valor: 100, vencimento: '', pagamento: 'BOLETO', status: 'Pendente' };
@@ -221,9 +403,11 @@ test('novo lançamento guarda ano escolhido e limpeza não remove outro ano', as
     preencher('mFornecedor', 'Empresa');
     preencher('mValor', '100');
     preencher('mPagamento', 'BOLETO');
+    preencher('mVenc', '2027-02-15');
     await vm.runInContext('handleSalvarManual()', context);
     assert.equal(chamadas[0][1].ano, 2027);
     assert.equal(chamadas[0][1].mes, 'JANEIRO');
+    assert.equal(chamadas[0][1].vencimento, '15/02/2027');
 
     context.notasTeste = {
         antiga: { mes: 'JANEIRO' },
