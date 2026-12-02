@@ -140,7 +140,7 @@ test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos fi
     const { context, elements, chamadas, erros } = criarInterface();
     const base = { tipo: 'SERVICO', mes: 'JANEIRO', ano: 2027, local: 'MATRIZ', fornecedor: 'EMPRESA', cc: '123', codFor: '123456', status: 'Pendente', vencimento: '15/01/2027' };
     context.notasTeste = {
-        menor: { ...base, pedido: 'MENOR', valor: 9999.99 },
+        menor: { ...base, pedido: 'MENOR', valor: 9999.99, fornecedor: 'EMPRESA\r\nCONTINUAÇÃO' },
         limite: { ...base, tipo: 'PRODUTO', pedido: 'LIMITE', valor: 10000 },
         maior: { ...base, pedido: 'MAIOR', valor: 10000.01 },
         semData: { ...base, pedido: 'SEM-DATA', valor: 100, vencimento: '' },
@@ -164,6 +164,17 @@ test('e-mails de pendentes separam R$ 10 mil e exigem pedido e vencimento nos fi
     const emailAbaixo = new URL(context.window.location.href);
     const corpoAbaixo = emailAbaixo.searchParams.get('body');
     assert.equal(emailAbaixo.pathname, 'pendentes@example.test');
+    assert.equal(emailAbaixo.searchParams.get('subject'), 'Pedidos Aguardando Aprovação');
+    assert.equal(emailAbaixo.searchParams.has('cc'), false);
+    assert.equal(corpoAbaixo, [
+        'Olá, tudo bem?',
+        '',
+        'Segue abaixo os pedidos pendentes:',
+        '',
+        'MATRIZ - Pedido: LIMITE - Fornecedor: 123456 - EMPRESA - Valor: R$ 10.000,00 - C/C: 123 - Venc.: 15/01/2027.',
+        'MATRIZ - Pedido: MENOR - Fornecedor: 123456 - EMPRESA CONTINUAÇÃO - Valor: R$ 9.999,99 - C/C: 123 - Venc.: 15/01/2027.'
+    ].join('\r\n'));
+    assert.doesNotMatch(context.window.location.href, /(?<!%0D)%0A/);
     assert.match(corpoAbaixo, /Pedido: MENOR/);
     assert.match(corpoAbaixo, /Pedido: LIMITE/);
     assert.doesNotMatch(corpoAbaixo, /MAIOR|SEM-DATA|DATA-INVALIDA|ENVIADA|OUTRA-FILIAL|OUTRO-ANO/);

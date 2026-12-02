@@ -1290,15 +1290,19 @@ export const renderizarDados = () => {
                 ? 'Destinatário de aprovação não configurado.'
                 : 'Destinatário de pedidos até R$ 10 mil não configurado no Firebase.');
         }
-        let corpoEmail = aprovacao
-            ? "Juliana, tudo bem?\n\nSegue abaixo os pedidos aguardando aprovação:\n\n"
-            : "Olá, tudo bem?\n\nSegue abaixo os pedidos pendentes:\n\n";
-        pedidos.forEach(i => {
-            corpoEmail += `${i.local} - Pedido: ${i.pedido || ''} - Fornecedor: ${i.codFor || ''} - ${i.fornecedor} - Valor: R$ ${fmtMoeda(i.valor)} - C/C: ${i.cc || ''} - Venc.: ${i.vencimento || ''}.\n`;
-        });
+        const saudacao = aprovacao ? 'Juliana, tudo bem?' : 'Olá, tudo bem?';
+        const introducao = aprovacao ? 'Segue abaixo os pedidos aguardando aprovação:' : 'Segue abaixo os pedidos pendentes:';
+        const linhas = pedidos.map(i =>
+            `${i.local} - Pedido: ${i.pedido || ''} - Fornecedor: ${i.codFor || ''} - ${i.fornecedor} - Valor: R$ ${fmtMoeda(i.valor)} - C/C: ${i.cc || ''} - Venc.: ${i.vencimento || ''}.`
+                .replace(/[\r\n]+/g, ' ')
+        );
+        const corpoEmail = [saudacao, '', introducao, '', ...linhas].join('\r\n');
         const copia = aprovacao ? emails.ccAprovacao || '' : '';
-        const assunto = aprovacao ? 'Pedidos aguardando aprovação' : 'Pedidos pendentes até R$ 10 mil';
-        window.location.href = `mailto:${destinatario}?cc=${encodeURIComponent(copia)}&subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpoEmail)}`;
+        const assunto = aprovacao ? 'Pedidos aguardando aprovação' : 'Pedidos Aguardando Aprovação';
+        const parametros = [`subject=${encodeURIComponent(assunto)}`];
+        if (copia) parametros.push(`cc=${encodeURIComponent(copia)}`);
+        parametros.push(`body=${encodeURIComponent(corpoEmail)}`);
+        window.location.href = `mailto:${destinatario}?${parametros.join('&')}`;
     };
     document.getElementById('btnAbaixo10k').onclick = () => prepararEmailPedidos(false);
     document.getElementById('btnAprovacao').onclick = () => prepararEmailPedidos(true);
