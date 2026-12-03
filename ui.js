@@ -288,7 +288,8 @@ const obterDataLocalISO = () => {
 };
 
 const selecionarAbaNotas = (selecionada, focar = false) => {
-    ['Servico', 'Produto'].forEach((tipo) => {
+    const tipos = ['Servico', 'Produto', 'AE'];
+    tipos.forEach((tipo) => {
         const ativa = tipo === selecionada;
         const aba = document.getElementById(`aba${tipo}`);
         aba.setAttribute('aria-selected', String(ativa));
@@ -296,6 +297,7 @@ const selecionarAbaNotas = (selecionada, focar = false) => {
         document.getElementById(`painel${tipo}`).hidden = !ativa;
         if (ativa && focar) aba.focus();
     });
+    document.getElementById('lancamentosHeader').hidden = selecionada === 'AE';
 };
 
 export const initUI = () => {
@@ -319,14 +321,16 @@ export const initUI = () => {
     document.getElementById('btnLogout').addEventListener('click', handleLogout);
     document.getElementById('btnThemeToggle').addEventListener('click', alternarTema);
     document.getElementById('btnSalvarManual').addEventListener('click', handleSalvarManual);
-    ['Servico', 'Produto'].forEach((tipo) => {
+    const tiposAbas = ['Servico', 'Produto', 'AE'];
+    tiposAbas.forEach((tipo) => {
         const aba = document.getElementById(`aba${tipo}`);
         aba.addEventListener('click', () => selecionarAbaNotas(tipo));
         aba.addEventListener('keydown', (event) => {
             if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
-            const destino = event.key === 'Home' ? 'Servico' : event.key === 'End' ? 'Produto'
-                : tipo === 'Servico' ? 'Produto' : 'Servico';
+            const indiceAtual = tiposAbas.indexOf(tipo);
+            const destino = event.key === 'Home' ? tiposAbas[0] : event.key === 'End' ? tiposAbas[tiposAbas.length - 1]
+                : tiposAbas[(indiceAtual + (event.key === 'ArrowRight' ? 1 : -1) + tiposAbas.length) % tiposAbas.length];
             selecionarAbaNotas(destino, true);
         });
     });

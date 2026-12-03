@@ -76,9 +76,11 @@ test('abas alternam os painéis sem alterar os totais gerais e aceitam navegaç�
     const { context, elements } = criarInterface();
     const servico = elements.get('abaServico');
     const produto = elements.get('abaProduto');
+    const ae = elements.get('abaAE');
     assert.equal(servico.getAttribute('aria-selected'), 'true');
     assert.equal(elements.get('painelServico').hidden, false);
     assert.equal(elements.get('painelProduto').hidden, true);
+    assert.equal(elements.get('painelAE').hidden, true);
 
     context.notasTeste = {
         servico: { tipo: 'SERVICO', mes: 'JANEIRO', ano: 2027, fornecedor: 'SERVICO', valor: 100, status: 'Pendente' },
@@ -106,6 +108,16 @@ test('abas alternam os painéis sem alterar os totais gerais e aceitam navegaç�
     assert.equal(servico.getAttribute('aria-selected'), 'true');
     assert.equal(servico.focused, true);
     assert.equal(elements.get('painelProduto').hidden, true);
+
+    servico.events.keydown({ key: 'ArrowLeft', preventDefault() {} });
+    assert.equal(ae.getAttribute('aria-selected'), 'true');
+    assert.equal(ae.tabIndex, 0);
+    assert.equal(elements.get('painelAE').hidden, false);
+    assert.equal(elements.get('lancamentosHeader').hidden, true);
+    ae.events.keydown({ key: 'ArrowRight', preventDefault() {} });
+    assert.equal(servico.getAttribute('aria-selected'), 'true');
+    assert.equal(elements.get('painelAE').hidden, true);
+    assert.equal(elements.get('lancamentosHeader').hidden, false);
 });
 
 test('vencimentos nas abas mostram ano presumido e só o gravam após confirmação', async () => {

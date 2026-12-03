@@ -111,6 +111,7 @@ select:focus { background: var(--surface-muted-strong); color: var(--text-main);
 .contrato-form-actions button { min-height: 40px; padding: 0 14px; }
 #avisoEdicaoContratoAE:not([hidden]) { margin: 12px 0 0; }
 .contratos-scroll { margin-top: 16px; }
+#painelAE > .manual-entry { margin: 0 0 20px; }
 .tabela-contratos { min-width: 760px; }
 .tabela-parcelas-ae { min-width: 1100px; }
 .tabela-parcelas-ae input, .tabela-parcelas-ae select { box-sizing: border-box; min-width: 80px; }
